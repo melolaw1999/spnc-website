@@ -24,7 +24,7 @@ export function OvodanStory() {
   const [ready, setReady] = useState(false), [failed, setFailed] = useState(false);
   const onReady = useCallback(() => setReady(true), []), onFailure = useCallback(() => setFailed(true), []);
   useEffect(() => { if (!motion.requested) setReady(false); }, [motion.requested]);
-  return <section id="ovodan-showcase" ref={section} className={styles.story} data-ovodan-story="" data-motion={motion.allowed && !failed} data-ready={ready && !failed} aria-label="欧福蛋清蛋白饮">
+  return <section id="ovodan-showcase" ref={section} className={styles.story} data-ovodan-story="" data-flavor={flavor} data-motion={motion.allowed && !failed} data-ready={ready && !failed} aria-label="欧福蛋清蛋白饮">
     <div ref={frame} className={styles.frame}>
       <div className={styles.light} aria-hidden="true" />
       <header className={styles.copy}>
@@ -33,7 +33,11 @@ export function OvodanStory() {
         <p className={styles.description}>蛋清蛋白饮 <span>225mL</span></p>
       </header>
       <div className={styles.stage} aria-hidden="true">
-        <div className={styles.poster} data-hidden={ready && !failed && motion.requested}>{ovodanFlavors.map(item => <Image key={item.id} src={item.image} alt="" width={1500} height={2126} sizes="(max-width:760px) 40vw, 22vw" />)}</div>
+        <div className={styles.poster} data-hidden={ready && !failed && motion.requested}>
+          {ovodanFlavors.map(item => <div key={item.id} className={styles.posterBottle} data-active={item.id === flavor}>
+            <Image src={item.image} alt="" width={1500} height={2126} sizes="(max-width:760px) 78vw, 46vw" />
+          </div>)}
+        </div>
         {motion.requested && !failed && <StudioBoundary onFailure={onFailure}><Studio progress={motion.progress} running={motion.running} flavor={flavor} onReady={onReady} onFailure={onFailure} /></StudioBoundary>}
       </div>
       <div className={styles.choice}>

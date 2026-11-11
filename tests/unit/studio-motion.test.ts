@@ -21,4 +21,28 @@ describe("手机章节滚动与欧福实体路径", () => {
       for(let p=0;p<=1;p+=.01) for(const n of Object.values(ovodanPose(p,secondary))) expect(Number.isFinite(n)).toBe(true);
     }
   });
+
+  it("主瓶从右向左经过前景，在停留段将标签转向观众", () => {
+    expect(ovodanPose(0).x).toBeGreaterThan(1);
+    expect(Math.abs(ovodanPose(.30).x)).toBeLessThan(.10);
+    expect(ovodanPose(.30).z - ovodanPose(.30, true).z).toBeGreaterThan(1.9);
+    expect(ovodanPose(.75).x).toBeLessThan(-.8);
+    expect(Math.abs(ovodanPose(.75).yaw)).toBeLessThan(.1);
+    expect(ovodanPose(.75)).toEqual(ovodanPose(1));
+  });
+
+  it("切换任一口味都交换主副瓶位置，滚动和换味同时发生仍有前后间距", () => {
+    for (const progress of [0, .15, .30, .55, .75, 1]) {
+      const original = ovodanPose(progress);
+      const replaced = ovodanPose(progress, true, 1);
+      expect(replaced.x).toBeCloseTo(original.x);
+      expect(replaced.z).toBeCloseTo(original.z);
+      expect(replaced.yaw).toBeCloseTo(original.yaw);
+      for (const blend of [0, .25, .5, .75, 1]) {
+        const first = ovodanPose(progress, false, blend);
+        const second = ovodanPose(progress, true, blend);
+        expect(Math.hypot(first.x - second.x, first.z - second.z)).toBeGreaterThan(2);
+      }
+    }
+  });
 });

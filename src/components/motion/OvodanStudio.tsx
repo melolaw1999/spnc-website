@@ -4,30 +4,48 @@ import { MutableRefObject, Suspense, useEffect, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Group, MathUtils, NoToneMapping } from "three";
 import { OvodanLabelFlavor } from "@/data/ovodan-labels";
-import { ovodanPose } from "@/lib/studio-motion";
+import { ovodanPose, smooth } from "@/lib/studio-motion";
 import { OvodanThreeFaceBottle } from "./OvodanThreeFaceBottle";
 
 type Props = { progress: MutableRefObject<number>; running: boolean; flavor: OvodanLabelFlavor; onReady: () => void; onFailure: () => void };
 function Scene({ progress, running, flavor, onReady }: Props) {
-  const bottles = useRef<Group[]>([]), current = useRef(0), selection = useRef(0), started = useRef(false);
+  const bottles = useRef<Group[]>([]);
+  const current = useRef(0);
+  const started = useRef(false);
+  const targetFlavor = flavor === "strawberry" ? 1 : 0;
+  const exchange = useRef({ from: targetFlavor, to: targetFlavor, elapsed: 1, value: targetFlavor });
   const { camera, viewport, invalidate } = useThree();
   useEffect(() => { camera.position.set(0,1,8.8); camera.lookAt(0,-.12,0); camera.updateProjectionMatrix(); invalidate(); }, [camera, invalidate]);
-  useEffect(() => { invalidate(); }, [flavor, invalidate]);
+  useEffect(() => { invalidate(); }, [targetFlavor, running, invalidate]);
+  useEffect(() => {
+    if (!running) return;
+    const redraw = () => invalidate();
+    window.addEventListener("scroll", redraw, { passive: true });
+    return () => window.removeEventListener("scroll", redraw);
+  }, [running, invalidate]);
   useFrame((_, delta) => {
-    if (running || !started.current) current.current = MathUtils.damp(current.current, progress.current, 7, Math.min(delta,.05));
-    selection.current = MathUtils.damp(selection.current, flavor === "strawberry" ? 1 : 0, 6, Math.min(delta,.05));
-    const fit = Math.min(1, viewport.width / 3.6);
-    bottles.current.forEach((bottle,i) => {
-      const main = ovodanPose(current.current), back = ovodanPose(current.current,true);
-      const blend = i === 0 ? selection.current : 1-selection.current;
-      const mix = (key: keyof typeof main) => MathUtils.lerp(main[key], back[key], blend);
-      // 换位绕开彼此：中途沿前后弧线通过，避免两个实体穿插。
-      const arc = Math.sin(selection.current * Math.PI) * (i === 0 ? .75 : -.75);
-      bottle.position.set(mix("x")*fit, mix("y")-.05, mix("z") + arc);
-      bottle.rotation.set(.035, mix("yaw"), mix("tilt")); bottle.scale.setScalar(mix("scale")*fit);
+    const dt = Math.min(delta, .05);
+    current.current = !started.current || !running
+      ? progress.current
+      : MathUtils.damp(current.current, progress.current, 12, dt);
+    const turn = exchange.current;
+    if (turn.to !== targetFlavor) {
+      turn.from = turn.value;
+      turn.to = targetFlavor;
+      turn.elapsed = 0;
+    }
+    turn.elapsed = running ? Math.min(1, turn.elapsed + dt / .82) : 1;
+    turn.value = MathUtils.lerp(turn.from, turn.to, smooth(turn.elapsed));
+
+    const fit = Math.min(1, viewport.width / 4.05);
+    bottles.current.forEach((bottle, index) => {
+      const pose = ovodanPose(current.current, index === 1, turn.value);
+      bottle.position.set(pose.x * fit, -1.56 + (pose.y + 1.56) * fit, pose.z * fit);
+      bottle.rotation.set(.025, pose.yaw, pose.tilt);
+      bottle.scale.setScalar(pose.scale * fit);
     });
     if (!started.current) { started.current=true; onReady(); }
-    if (Math.abs(selection.current-(flavor === "strawberry"?1:0))>.001) invalidate();
+    if (running && (turn.elapsed < 1 || Math.abs(current.current - progress.current) > .0001)) invalidate();
   });
   return <>
     <ambientLight intensity={1.35} />
@@ -38,7 +56,7 @@ function Scene({ progress, running, flavor, onReady }: Props) {
   </>;
 }
 export default function OvodanStudio(props: Props) {
-  return <Canvas shadows dpr={[1,1.35]} camera={{position:[0,1,8.8],fov:32,near:.1,far:40}} frameloop={props.running?"always":"demand"} gl={{antialias:true,alpha:true,powerPreference:"low-power",toneMapping:NoToneMapping}}
+  return <Canvas shadows dpr={[1,1.35]} camera={{position:[0,1,8.8],fov:32,near:.1,far:40}} frameloop="demand" gl={{antialias:true,alpha:true,powerPreference:"low-power",toneMapping:NoToneMapping}}
     >
     <StudioContextGuard onFailure={props.onFailure}/><Suspense fallback={null}><Scene {...props}/></Suspense>
   </Canvas>;

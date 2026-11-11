@@ -3,6 +3,9 @@
 /* R3F 内部容器会写 pointer-events:auto；展示层不接管任何页面点击。 */
 .canvas * { pointer-events: none !important; }
 .primary { position: relative; display: flex; flex-direction: column; align-items: center; background: #fff; }
+@media (min-width: 761px) {
+  .primary { overflow-x: clip; }
+}
 .primaryView { position: sticky; flex: none; top: 76px; height: var(--frame); width: 100%; margin-top: calc(-1 * var(--frame)); pointer-events: none; z-index: 35; }
 .pauseOvo { background: #fff9; border: 1px solid #0755aa38; padding: 10px 15px; border-radius: 100px; color: inherit; cursor: pointer; }
 .textLink { text-decoration: underline; text-underline-offset: 5px; }

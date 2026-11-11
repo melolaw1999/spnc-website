@@ -4,9 +4,25 @@ export const smooth = (n: number) => { const t = clamp01(n); return t * t * (3 -
 export function sectionProgress(top: number, height: number, frame: number, header: number) {
   return clamp01((header - top) / Math.max(1, height - frame));
 }
-export function ovodanPose(progress: number, secondary = false) {
-  const enter = smooth(progress / .65);
-  return secondary
-    ? { x: .72 - .12 * enter, y: .10 - .38 * enter, z: -.8 + .25 * enter, tilt: .15 - .12 * enter, yaw: -.30 + .22 * enter, scale: .87 }
-    : { x: -.65 + .24 * enter, y: .24 * (1 - enter), z: .15 + .30 * enter, tilt: -.16 + .14 * enter, yaw: .40 * (1 - enter), scale: 1 };
+export function ovodanPose(progress: number, secondary = false, flavorBlend = 0) {
+  const sweep = smooth((progress - .03) / .52);
+  const settle = smooth((progress - .47) / .28);
+  const lift = Math.sin(Math.PI * sweep);
+
+  // Both bottles stay half an orbit apart, including during a flavor change.
+  const angle = 1.12 - 2.18 * sweep + .21 * settle
+    + Math.PI * (clamp01(flavorBlend) + Number(secondary));
+  const side = Math.sin(angle);
+  const depth = Math.cos(angle);
+  const front = (depth + 1) / 2;
+  const scale = .80 + .24 * front;
+
+  return {
+    x: 1.27 * side,
+    y: -1.56 + 1.58 * scale + lift * (.10 + .46 * (1 - front)),
+    z: 1.02 * depth,
+    tilt: side * (.21 - .14 * settle) - .11 * depth * lift,
+    yaw: .15 * side + depth * (.97 * (1 - sweep) - .42 * lift + .09 * settle),
+    scale,
+  };
 }
