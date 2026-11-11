@@ -7,8 +7,15 @@ import { OvodanLabelFlavor } from "@/data/ovodan-labels";
 import { ovodanPose, smooth } from "@/lib/studio-motion";
 import { OvodanThreeFaceBottle } from "./OvodanThreeFaceBottle";
 
-type Props = { progress: MutableRefObject<number>; running: boolean; flavor: OvodanLabelFlavor; onReady: () => void; onFailure: () => void };
-function Scene({ progress, running, flavor, onReady }: Props) {
+type Props = {
+  progress: MutableRefObject<number>;
+  redrawOnProgress: MutableRefObject<(() => void) | null>;
+  running: boolean;
+  flavor: OvodanLabelFlavor;
+  onReady: () => void;
+  onFailure: () => void;
+};
+function Scene({ progress, redrawOnProgress, running, flavor, onReady }: Props) {
   const bottles = useRef<Group[]>([]);
   const current = useRef(0);
   const started = useRef(false);
@@ -19,10 +26,9 @@ function Scene({ progress, running, flavor, onReady }: Props) {
   useEffect(() => { invalidate(); }, [targetFlavor, running, invalidate]);
   useEffect(() => {
     if (!running) return;
-    const redraw = () => invalidate();
-    window.addEventListener("scroll", redraw, { passive: true });
-    return () => window.removeEventListener("scroll", redraw);
-  }, [running, invalidate]);
+    redrawOnProgress.current = invalidate;
+    return () => { redrawOnProgress.current = null; };
+  }, [running, invalidate, redrawOnProgress]);
   useFrame((_, delta) => {
     const dt = Math.min(delta, .05);
     current.current = !started.current || !running

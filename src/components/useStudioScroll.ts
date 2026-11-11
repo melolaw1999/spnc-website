@@ -2,7 +2,12 @@
 import { RefObject, useEffect, useRef, useState } from "react";
 import { sectionProgress } from "@/lib/studio-motion";
 
-export function useStudioScroll(section: RefObject<HTMLElement | null>, frame: RefObject<HTMLDivElement | null>, preloadMargin = "450px") {
+export function useStudioScroll(
+  section: RefObject<HTMLElement | null>,
+  frame: RefObject<HTMLDivElement | null>,
+  preloadMargin = "450px",
+  redrawOnProgress?: RefObject<(() => void) | null>,
+) {
   const progress = useRef(0);
   const [near, setNear] = useState(false), [visible, setVisible] = useState(false);
   const [allowed, setAllowed] = useState(false), [foreground, setForeground] = useState(true);
@@ -16,9 +21,11 @@ export function useStudioScroll(section: RefObject<HTMLElement | null>, frame: R
     const measure = () => {
       raf = 0;
       const header = parseFloat(getComputedStyle(stage).top) || 72;
+      const previous = progress.current;
       progress.current = sectionProgress(node.getBoundingClientRect().top, node.offsetHeight, stage.offsetHeight, header);
       node.dataset.scrollProgress = progress.current.toFixed(4);
       stage.style.setProperty("--progress", String(progress.current));
+      if (progress.current !== previous) redrawOnProgress?.current?.();
     };
     const schedule = () => { if (!raf) raf = requestAnimationFrame(measure); };
     const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
@@ -29,6 +36,6 @@ export function useStudioScroll(section: RefObject<HTMLElement | null>, frame: R
     window.addEventListener("scroll", schedule, { passive: true }); window.addEventListener("resize", schedule);
     motion.addEventListener("change", preference); document.addEventListener("visibilitychange", visibility);
     return () => { cancelAnimationFrame(raf); observer.disconnect(); prefetch.disconnect(); resize.disconnect(); window.removeEventListener("scroll", schedule); window.removeEventListener("resize", schedule); motion.removeEventListener("change", preference); document.removeEventListener("visibilitychange", visibility); };
-  }, [section, frame, preloadMargin]);
+  }, [section, frame, preloadMargin, redrawOnProgress]);
   return { progress, requested: near && allowed, running: visible && foreground && allowed, allowed };
 }

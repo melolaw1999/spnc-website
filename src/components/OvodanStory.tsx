@@ -19,7 +19,8 @@ export class StudioBoundary extends Component<{ children: ReactNode; onFailure: 
 
 export function OvodanStory() {
   const section = useRef<HTMLElement>(null), frame = useRef<HTMLDivElement>(null);
-  const motion = useStudioScroll(section, frame);
+  const redrawOnProgress = useRef<(() => void) | null>(null);
+  const motion = useStudioScroll(section, frame, undefined, redrawOnProgress);
   const [flavor, setFlavor] = useState<OvodanLabelFlavor>("passionfruit");
   const [ready, setReady] = useState(false), [failed, setFailed] = useState(false);
   const onReady = useCallback(() => setReady(true), []), onFailure = useCallback(() => setFailed(true), []);
@@ -38,7 +39,7 @@ export function OvodanStory() {
             <Image src={item.image} alt="" width={1500} height={2126} sizes="(max-width:760px) 78vw, 46vw" />
           </div>)}
         </div>
-        {motion.requested && !failed && <StudioBoundary onFailure={onFailure}><Studio progress={motion.progress} running={motion.running} flavor={flavor} onReady={onReady} onFailure={onFailure} /></StudioBoundary>}
+        {motion.requested && !failed && <StudioBoundary onFailure={onFailure}><Studio progress={motion.progress} redrawOnProgress={redrawOnProgress} running={motion.running} flavor={flavor} onReady={onReady} onFailure={onFailure} /></StudioBoundary>}
       </div>
       <div className={styles.choice}>
         <div className={styles.flavors} aria-label="选择欧福口味">{ovodanFlavors.map(item => <button key={item.id} type="button" aria-pressed={flavor === item.id} onClick={() => setFlavor(item.id)}><i style={{ background: item.color }} />{item.name}</button>)}</div>
