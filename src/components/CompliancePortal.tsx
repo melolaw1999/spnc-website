@@ -1,6 +1,7 @@
 "use client";
 
 import Script from "next/script";
+import { TicketReceipt } from "@/components/TicketReceipt";
 import { useRef, useState, type FormEvent } from "react";
 import { complianceDocumentTypes, complianceProductGroups, getComplianceProduct } from "@/data/compliance";
 import { contactMethodOptions } from "@/lib/tickets";
@@ -46,6 +47,7 @@ export function CompliancePortal({ configured, turnstileSiteKey }: { configured:
   const [documents, setDocuments] = useState<VerifiedDocument[]>([]);
   const [requestStatus, setRequestStatus] = useState<"idle" | "submitting" | "error">("idle");
   const [requestMessage, setRequestMessage] = useState("");
+  const [ticketId, setTicketId] = useState("");
   if (!submissionId.current && typeof crypto !== "undefined") submissionId.current = crypto.randomUUID();
 
   async function verifyBatch(event: FormEvent<HTMLFormElement>) {
@@ -94,7 +96,7 @@ export function CompliancePortal({ configured, turnstileSiteKey }: { configured:
       const response = await fetch("/api/tickets", { method: "POST", body: form });
       const result = await response.json() as { ticketId?: string; error?: string };
       if (!response.ok || !result.ticketId) throw new Error(result.error || "申请提交失败，请稍后重试。");
-      window.location.assign(`/support/success?ticket=${encodeURIComponent(result.ticketId)}`);
+      setTicketId(result.ticketId);
     } catch (error) {
       setRequestStatus("error");
       setRequestMessage(error instanceof Error ? error.message : "申请提交失败，请稍后重试。");
@@ -122,7 +124,7 @@ export function CompliancePortal({ configured, turnstileSiteKey }: { configured:
 
     <section className={styles.requestSection} aria-labelledby="compliance-request-title">
       <div className={styles.sectionCopy}><span>02 · 资料申请</span><h2 id="compliance-request-title">没有找到，提交申请。</h2><p>提交商品、批次代码与订单信息。我们核对后通常在 1 个工作日内回传，并按对应产品和文件类型归档。</p></div>
-      <form className={styles.formCard} onSubmit={submitRequest}>
+      {ticketId ? <TicketReceipt ticketId={ticketId} /> : <form className={styles.formCard} onSubmit={submitRequest}>
         <label>商品与规格<select className="field" name="productKey" required defaultValue=""><option value="" disabled>请选择商品</option>{complianceProductGroups.map((group) => <optgroup label={group.label} key={group.label}>{group.options.map((product) => <option value={product.key} key={product.key}>{product.label}</option>)}</optgroup>)}</select></label>
         <fieldset><legend>需要的文件</legend><div className={styles.checkGrid}>{complianceDocumentTypes.map((type) => <label key={type.value}><input type="checkbox" name="documentTypes" value={type.value} />{type.label}</label>)}</div></fieldset>
         <div className={styles.twoColumns}>
@@ -138,7 +140,7 @@ export function CompliancePortal({ configured, turnstileSiteKey }: { configured:
         {configured && <div className="cf-turnstile" data-sitekey={turnstileSiteKey} data-theme="light" />}
         <button className="btn" type="submit" disabled={!configured || requestStatus === "submitting"}>{requestStatus === "submitting" ? "正在提交…" : "提交资料申请"}</button>
         {requestMessage && <p className={requestStatus === "error" ? styles.error : styles.message} role="status">{requestMessage}</p>}
-      </form>
+      </form>}
     </section>
   </>;
 }

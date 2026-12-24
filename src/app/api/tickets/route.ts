@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { notifyTicketCreated } from "@/lib/ticket-notification";
 import { anonymousRequestHash, createTicketId, markerHash } from "@/lib/ticket-server";
 import {
+  getTicket,
   removePrivateBlobs,
   reservePrivateMarker,
   saveTicket,
@@ -88,17 +89,22 @@ export async function POST(request: Request) {
 
   const ticketId = createTicketId();
   const submissionMarker = `tickets/submissions/${markerHash(`submission:${submissionId}`)}.json`;
-  const marker = await reservePrivateMarker(submissionMarker, { ticketId, createdAt: new Date().toISOString() });
-  if (!marker.created) {
-    const existingTicketId = typeof marker.existing?.ticketId === "string" ? marker.existing.ticketId : ticketId;
-    return NextResponse.json({ ticketId: existingTicketId, duplicate: true });
-  }
-
-  const cleanupPaths = [submissionMarker];
+  const cleanupPaths: string[] = [];
   const evidence: TicketEvidence[] = [];
   let saved = false;
 
   try {
+    const marker = await reservePrivateMarker(submissionMarker, { ticketId, createdAt: new Date().toISOString() });
+    if (!marker.created) {
+      const existingTicketId = marker.existing?.ticketId;
+      const existingTicket = typeof existingTicketId === "string" ? await getTicket(existingTicketId) : null;
+      if (existingTicket && existingTicket.id === existingTicketId) {
+        return NextResponse.json({ ticketId: existingTicket.id, duplicate: true });
+      }
+      return NextResponse.json({ error: "暂未确认这次提交已保存，请在当前页面稍后重试。" }, { status: 409 });
+    }
+    cleanupPaths.push(submissionMarker);
+
     if (validation.data.kind === "activity-benefit") {
       const claimMarker = `tickets/claims/${markerHash(`claim:${validation.data.orderNumber}:${validation.data.campaignCode.toLowerCase()}`)}.json`;
       const claim = await reservePrivateMarker(claimMarker, { ticketId, createdAt: new Date().toISOString() });
@@ -146,7 +152,18 @@ export async function POST(request: Request) {
       updatedAt: now,
       requestHash: anonymousRequestHash(remoteIp || submissionId),
     };
-    await saveTicket(ticket);
+    try {
+      await saveTicket(ticket);
+    } catch (error) {
+      // A storage error can occur after a write. Confirm before clearing the reservation and evidence.
+      let storedTicket: TicketRecord | null;
+      try {
+        storedTicket = await getTicket(ticketId);
+      } catch {
+        return NextResponse.json({ error: "暂未确认这次提交已保存，请在当前页面稍后重试。" }, { status: 503 });
+      }
+      if (storedTicket?.id !== ticketId) throw error;
+    }
     saved = true;
     await writeAuditEvent({ ticketId, at: now, actor: "public-form", action: "created", toStatus: "submitted" }).catch(() => undefined);
     await notifyTicketCreated(ticket).catch(() => undefined);

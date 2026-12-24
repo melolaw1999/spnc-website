@@ -1,11 +1,18 @@
 import Link from "next/link";
-import { TaobaoButton } from "@/components/TaobaoButton";
 import { pageMetadata } from "@/lib/site";
 
-export const metadata = pageMetadata("工单提交成功", "SPNC 理想营养售后工单提交结果。", "/support/success");
+export const metadata = pageMetadata("售后工单回执", "SPNC 理想营养售后工单回执说明。", "/support/success");
 
-export default async function SupportSuccess({ searchParams }: { searchParams: Promise<{ ticket?: string }> }) {
-  const { ticket = "" } = await searchParams;
-  const validTicket = /^SPNC-\d{8}-[A-Z0-9]{6}$/.test(ticket) ? ticket : "";
-  return <main className="support-success"><div className="container narrow"><div className="success-mark" aria-hidden="true">✓</div><h1>资料已收到</h1>{validTicket && <p className="ticket-number">工单编号 <strong>{validTicket}</strong></p>}<p className="lead detail-lead">请保存工单编号。工作人员核验后会通过你填写的联系方式沟通；涉及退款、退货或交易调整时，仍需回到原淘宝订单处理。</p><div className="actions"><TaobaoButton label="打开淘宝店" /><Link className="btn secondary" href="/">返回首页</Link></div></div></main>;
+export default function SupportSuccess() {
+  return <main className="support-success">
+    <div className="container narrow">
+      <h1>这里没有可确认的提交回执</h1>
+      <p className="lead detail-lead">成功提交后，原登记页面会显示工单编号。</p>
+      <p>交易问题请在淘宝「我的订单」找到对应订单，再选择「联系卖家」或「退款／售后」。</p>
+      <div className="actions">
+        <Link className="btn" href="/support">返回售后登记</Link>
+        <Link className="btn secondary" href="/compliance">返回合规资料申请</Link>
+      </div>
+    </div>
+  </main>;
 }

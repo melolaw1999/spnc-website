@@ -115,7 +115,7 @@ export default function Authenticity() {
     <section className="auth-results-section"><div className="container">
       <header className="auth-section-head auth-section-head-light"><div><h2>扫完以后，结果这样处理</h2></div><p>验证不是“扫一下就放心”，而是把结果、实物和原订单放在一起核对。</p></header>
       <div className="auth-result-grid">{resultGuide.map((item) => <article key={item.index}><span>{item.index}</span><h3>{item.title}</h3><p>{item.text}</p></article>)}</div>
-      <div className="auth-result-action"><div><strong>准备好这 6 张照片</strong><p>商品正面、商品背面、防伪码、溯源码、批次/效期、淘宝订单。</p></div><Link className="btn" href="/support">从原订单继续售后</Link></div>
+      <div className="auth-result-action"><div><strong>准备好这 6 张照片</strong><p>商品正面、商品背面、防伪码、溯源码、批次/效期、淘宝订单。</p></div><Link className="btn" href="/support">打开官网售后登记</Link><p>交易问题请在淘宝「我的订单」找到对应订单，再选择「联系卖家」或「退款／售后」。</p></div>
     </div></section>
 
     <section className="auth-official-section"><div className="container">

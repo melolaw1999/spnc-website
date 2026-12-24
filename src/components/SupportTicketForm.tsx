@@ -2,6 +2,7 @@
 
 import { useRef, useState, type FormEvent } from "react";
 import Script from "next/script";
+import { TicketReceipt } from "@/components/TicketReceipt";
 import { catalog } from "@/data/catalog";
 import { contactMethodOptions, ticketKindOptions } from "@/lib/tickets";
 
@@ -35,6 +36,7 @@ export function SupportTicketForm({ configured, turnstileSiteKey }: { configured
   const submissionId = useRef<string>("");
   const [status, setStatus] = useState<"idle" | "submitting" | "error">("idle");
   const [message, setMessage] = useState("");
+  const [ticketId, setTicketId] = useState("");
 
   if (!submissionId.current && typeof crypto !== "undefined") submissionId.current = crypto.randomUUID();
 
@@ -60,13 +62,15 @@ export function SupportTicketForm({ configured, turnstileSiteKey }: { configured
       const response = await fetch("/api/tickets", { method: "POST", body: form });
       const result = await response.json() as { ticketId?: string; error?: string };
       if (!response.ok || !result.ticketId) throw new Error(result.error || "提交失败，请稍后重试。");
-      window.location.assign(`/support/success?ticket=${encodeURIComponent(result.ticketId)}`);
+      setTicketId(result.ticketId);
     } catch (error) {
       setStatus("error");
       setMessage(error instanceof Error ? error.message : "提交失败，请稍后重试。");
       (window as Window & { turnstile?: { reset: () => void } }).turnstile?.reset();
     }
   }
+
+  if (ticketId) return <TicketReceipt ticketId={ticketId} />;
 
   return <>
     {turnstileSiteKey && <Script src="https://challenges.cloudflare.com/turnstile/v0/api.js" strategy="afterInteractive" />}
