@@ -46,13 +46,13 @@ function ChineseWord() {
   return <mesh material={material}><planeGeometry args={[3.6, 1.6]} /></mesh>;
 }
 
-export function OnSkyDive({ section, running, mobile = false, progress, onReady }: {
-  section: RefObject<HTMLElement | null>; running: boolean; mobile?: boolean; progress?: number; onReady?: () => void;
+export function OnSkyDive({ section, running, mobile = false, nativeScroll = false, progress, onReady, onPainted }: {
+  section: RefObject<HTMLElement | null>; running: boolean; mobile?: boolean; nativeScroll?: boolean; progress?: number; onReady?: () => void; onPainted?: () => void;
 }) {
   const can = useRef<Group>(null), float = useRef<Group>(null), clouds = useRef<Group>(null);
   const cloud1 = useRef<Group>(null), cloud2 = useRef<Group>(null), word = useRef<Group>(null);
   const clock = useRef(0), previous = useRef(0), scroll = useRef<gsap.core.Timeline | null>(null);
-  const texture = useMemo(() => createCloudDensityTexture(mobile ? 256 : 512), [mobile]);
+  const texture = useMemo(() => createCloudDensityTexture(mobile || nativeScroll ? 256 : 512), [mobile, nativeScroll]);
   const cloudMap = useTexture(texture);
   cloudMap.colorSpace = SRGBColorSpace;
   const { invalidate, camera } = useThree();
@@ -64,8 +64,8 @@ export function OnSkyDive({ section, running, mobile = false, progress, onReady 
     gsap.set(can.current.position, xy(-4));
     gsap.set(word.current.position, { ...xy(7), z: 2 });
     const node = section.current;
-    const tl = gsap.timeline({ paused: mobile, onUpdate: () => { node.dataset.skyProgress = tl.progress().toFixed(4); invalidate(); },
-      scrollTrigger: mobile ? undefined : { trigger: node, pin: true, start: "top top+=76", end: "+=2000", scrub: 1.5, onUpdate: () => invalidate() } });
+    const tl = gsap.timeline({ paused: mobile || nativeScroll, onUpdate: () => { node.dataset.skyProgress = tl.progress().toFixed(4); invalidate(); },
+      scrollTrigger: mobile || nativeScroll ? undefined : { trigger: node, pin: true, start: "top top+=76", end: "+=2000", scrub: 1.5, onUpdate: () => invalidate() } });
     scroll.current = tl;
     tl.to(node, { backgroundColor: "#C0F0F5", duration: .1, overwrite: "auto" })
       .to(clouds.current.position, { z: 0, duration: .3 }, 0)
@@ -73,10 +73,18 @@ export function OnSkyDive({ section, running, mobile = false, progress, onReady 
       .to(word.current.position, { keyframes: [{ x: 0, y: 0, z: -1 }, { ...xy(-7), z: -7 }] }, 0)
       .to(can.current.position, { ...xy(4), duration: .5, ease: "back.in(1.7)" })
       .to(clouds.current.position, { z: 7, duration: .5 });
+    if (nativeScroll) {
+      // Use the central passage of the same flight for a normal page section.
+      // In particular, following #on-skydive must land on the product itself.
+      gsap.fromTo(tl, { progress: .14 }, {
+        progress: .65, ease: "none",
+        scrollTrigger: { trigger: node, start: "top bottom", end: "bottom top", scrub: true },
+      });
+    }
     node.dataset.skyReady = "true";
     onReady?.();
     return () => { scroll.current = null; };
-  }, { dependencies: [section, invalidate, mobile, onReady], revertOnUpdate: true });
+  }, { dependencies: [section, invalidate, mobile, nativeScroll, onReady], revertOnUpdate: true });
   useEffect(() => { if (mobile && progress !== undefined) { scroll.current?.progress(progress); invalidate(); } }, [mobile, progress, invalidate]);
 
   useFrame(() => {
@@ -102,7 +110,7 @@ export function OnSkyDive({ section, running, mobile = false, progress, onReady 
     }
   });
   return <>
-    <group rotation-z={.5}><group ref={can}><group ref={float}><group scale={mobile ? .38 : .5} position-y={.0655 * (mobile ? .38 : .5)}><OnChocolateTub motionSurface /></group></group></group></group>
+    <group rotation-z={.5}><group ref={can}><group ref={float}><group scale={mobile ? .38 : .5} position-y={.0655 * (mobile ? .38 : .5)}><OnChocolateTub motionSurface onPainted={onPainted} /></group></group></group></group>
     <Clouds ref={clouds} texture={texture} material={MeshBasicMaterial} limit={mobile ? 20 : 40} visible={!lightStudy} frustumCulled={false}>
       {[cloud1, cloud2].map((ref, i) => <group ref={ref} key={i}>
         <Cloud seed={12 + i * 18} bounds={[10, 10, 2]} segments={mobile ? 9 : 19} distribute={mobile ? mobileCloudDistribution : cloudDistribution} growth={0} opacity={.78} fade={2} />
@@ -110,7 +118,7 @@ export function OnSkyDive({ section, running, mobile = false, progress, onReady 
         <Cloud seed={52+i} segments={1} position={[0,0,1.4]} volume={4.7} growth={0} opacity={.56} fade={2} />
       </group>)}
     </Clouds>
-    <group ref={word} visible={!lightStudy}><group scale={mobile ? .43 : 1}><ChineseWord /></group></group>
-    <OnStudioLighting motion resolution={mobile ? 128 : 256} />
+    <group ref={word} visible={!lightStudy && !nativeScroll}>{!nativeScroll && <group scale={mobile ? .43 : 1}><ChineseWord /></group>}</group>
+    <OnStudioLighting motion resolution={mobile || nativeScroll ? 128 : 256} />
   </>;
 }

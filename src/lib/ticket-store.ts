@@ -6,14 +6,17 @@ export type TicketEvidence = {
   originalName: string;
   contentType: string;
   size: number;
+  sha256?: string;
 };
 
 export type TicketRecord = {
   id: string;
+  writeId?: string;
   kind: TicketKind;
   status: TicketStatus;
   orderNumber: string;
   orderDate: string;
+  productKey?: string;
   productName: string;
   variant: string;
   campaignCode: string;
@@ -63,10 +66,10 @@ export async function reservePrivateMarker(pathname: string, value: object): Pro
   }
 }
 
-export async function saveTicket(ticket: TicketRecord) {
+export async function saveTicket(ticket: TicketRecord, options: { createOnly?: boolean } = {}) {
   await put(`tickets/records/${ticket.id}.json`, JSON.stringify(ticket), {
     ...jsonOptions,
-    allowOverwrite: true,
+    allowOverwrite: !options.createOnly,
   });
 }
 

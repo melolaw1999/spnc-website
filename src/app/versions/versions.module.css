@@ -11,7 +11,7 @@
   position: relative;
   min-height: 780px;
   display: grid;
-  grid-template-columns: minmax(0, .92fr) minmax(500px, 1.08fr);
+  grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
   grid-template-rows: 1fr auto;
   gap: 42px 60px;
   padding: clamp(44px, 6vw, 78px);
@@ -41,9 +41,10 @@
 
 .heroCopy h1 {
   margin: 18px 0 24px;
-  font-size: clamp(60px, 7vw, 94px);
-  line-height: .93;
-  letter-spacing: -.072em;
+  font-size: clamp(36px, 5vw, 62px);
+  line-height: 1.13;
+  letter-spacing: -.025em;
+  text-wrap: balance;
 }
 
 .heroCopy > span {
@@ -97,13 +98,13 @@
   transform: translateY(5%) scale(.87);
 }
 
-.heroProduct[data-position="1"] {
+.heroProduct[data-position="2"] {
   right: 0;
   z-index: 2;
   transform: translate(4%, 4%) scale(.88);
 }
 
-.heroProduct[data-position="2"] {
+.heroProduct[data-position="1"] {
   left: 27%;
   z-index: 3;
 }
@@ -116,7 +117,7 @@
 .heroProduct figcaption {
   position: absolute;
   left: 50%;
-  bottom: 2px;
+  bottom: 12%;
   z-index: 4;
   width: max-content;
   transform: translateX(-50%);
@@ -126,7 +127,7 @@
   color: #dddde1;
   background: rgba(17, 17, 19, .68);
   backdrop-filter: blur(12px);
-  font-size: 10px;
+  font-size: 13px;
 }
 
 .heroCodeRule {
@@ -447,7 +448,7 @@
 
 @media (max-width: 1040px) {
   .heroInner {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .heroProducts {
@@ -476,7 +477,7 @@
   }
 
   .heroCopy h1 {
-    font-size: 54px;
+    font-size: clamp(30px, 11vw, 58px);
   }
 
   .heroCopy > span {
@@ -484,28 +485,38 @@
   }
 
   .heroProducts {
-    min-height: 340px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    min-height: 0;
   }
 
-  .heroProduct {
-    width: 56%;
-    height: 90%;
+  .heroProduct[data-position] {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    height: clamp(154px, 49vw, 260px);
+    transform: none;
   }
 
-  .heroProduct[data-position="0"] {
-    left: -12%;
-  }
-
-  .heroProduct[data-position="1"] {
-    right: -12%;
-  }
-
-  .heroProduct[data-position="2"] {
-    left: 22%;
+  .heroProduct img {
+    padding-bottom: 40px;
   }
 
   .heroProduct figcaption {
-    display: none;
+    inset: auto 0 0;
+    width: auto;
+    height: 34px;
+    display: grid;
+    place-items: center;
+    transform: none;
+    padding: 0;
+    border: 0;
+    background: none;
+    font-size: clamp(11px, 3.1vw, 14px);
+    text-align: center;
+    line-height: 1.35;
+    text-wrap: balance;
   }
 
   .heroCodeRule {

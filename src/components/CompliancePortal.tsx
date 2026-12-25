@@ -38,7 +38,25 @@ async function compressBatchPhoto(file: File) {
   return new File([output], "batch-bottom.jpg", { type: "image/jpeg" });
 }
 
-const resetTurnstile = () => (window as Window & { turnstile?: { reset: () => void } }).turnstile?.reset();
+const resetTurnstile = (selector: string) =>
+  (window as Window & { turnstile?: { reset: (target: string) => void } }).turnstile?.reset(selector);
+
+function ComplianceProductSelect({ id }: { id: string }) {
+  const [key, setKey] = useState("");
+  const product = getComplianceProduct(key);
+  return <label>商品与规格
+    <select className="field" name="productKey" required value={key}
+      aria-describedby={product ? id : undefined} onChange={event => setKey(event.target.value)}>
+      <option value="" disabled>请选择商品</option>
+      {complianceProductGroups.map(group => <optgroup label={group.label} key={group.label}>
+        {group.options.map(item => <option value={item.key} key={item.key}>{item.label}</option>)}
+      </optgroup>)}
+    </select>
+    {product && <span className={styles.selection} id={id} aria-live="polite">
+      {product.productName}<br />{product.variantLabel} · {product.skuCode}
+    </span>}
+  </label>;
+}
 
 export function CompliancePortal({ configured, turnstileSiteKey }: { configured: boolean; turnstileSiteKey: string }) {
   const submissionId = useRef("");
@@ -66,7 +84,7 @@ export function CompliancePortal({ configured, turnstileSiteKey }: { configured:
     } catch (error) {
       setLookupStatus("error");
       setLookupMessage(error instanceof Error ? error.message : "验证失败，请稍后重试。");
-      resetTurnstile();
+      resetTurnstile("#lookup-verification");
     }
   }
 
@@ -95,12 +113,14 @@ export function CompliancePortal({ configured, turnstileSiteKey }: { configured:
 
       const response = await fetch("/api/tickets", { method: "POST", body: form });
       const result = await response.json() as { ticketId?: string; error?: string };
-      if (!response.ok || !result.ticketId) throw new Error(result.error || "申请提交失败，请稍后重试。");
+      if (!response.ok || typeof result.ticketId !== "string" || !/^SPNC-\d{8}-[A-F0-9]{6}$/.test(result.ticketId)) {
+        throw new Error(result.error || "申请提交失败，请稍后重试。");
+      }
       setTicketId(result.ticketId);
     } catch (error) {
       setRequestStatus("error");
       setRequestMessage(error instanceof Error ? error.message : "申请提交失败，请稍后重试。");
-      resetTurnstile();
+      resetTurnstile("#request-verification");
     }
   }
 
@@ -111,11 +131,11 @@ export function CompliancePortal({ configured, turnstileSiteKey }: { configured:
     <section className={styles.lookupSection} aria-labelledby="compliance-lookup-title">
       <div className={styles.sectionCopy}><span>01 · 资料查询</span><h2 id="compliance-lookup-title">按桶底批次代码调取。</h2><p>选择商品与文件类型，输入桶底喷码中的完整 Batch / Lot 代码。系统只返回完全匹配且已加水印的资料。</p></div>
       <form className={styles.formCard} onSubmit={verifyBatch}>
-        <label>商品与规格<select className="field" name="productKey" required defaultValue=""><option value="" disabled>请选择商品</option>{complianceProductGroups.map((group) => <optgroup label={group.label} key={group.label}>{group.options.map((product) => <option value={product.key} key={product.key}>{product.label}</option>)}</optgroup>)}</select></label>
+        <ComplianceProductSelect id="lookup-selection" />
         <label>文件类型<select className="field" name="documentType" required defaultValue=""><option value="" disabled>请选择文件</option>{complianceDocumentTypes.map((type) => <option value={type.value} key={type.value}>{type.label}</option>)}</select></label>
         <label>桶底 Batch / Lot<input className="field" name="batchCode" autoCapitalize="characters" autoComplete="off" minLength={5} maxLength={48} required placeholder="请按桶底喷码原样输入" /><small>不要只填写 EXP 有效期；字母 O / 数字 0、字母 I / L 请仔细核对。</small></label>
         <label className="honeypot" aria-hidden="true">网站<input name="website" tabIndex={-1} autoComplete="off" /></label>
-        {configured && <div className="cf-turnstile" data-sitekey={turnstileSiteKey} data-theme="light" />}
+        {configured && <div id="lookup-verification" className="cf-turnstile" data-sitekey={turnstileSiteKey} data-theme="light" />}
         <button className="btn" type="submit" disabled={!configured || lookupStatus === "loading"}>{lookupStatus === "loading" ? "正在验证…" : "验证批次并调取"}</button>
         {lookupMessage && <p className={lookupStatus === "error" ? styles.error : styles.message} role="status">{lookupMessage}</p>}
         {documents.length > 0 && <div className={styles.documentList}>{documents.map((document) => <a href={document.url} target="_blank" rel="noreferrer" key={document.id}><span>{document.contentType === "application/pdf" ? "PDF" : "IMAGE"}</span><strong>{document.title}</strong><small>打开带水印文件 ↗</small></a>)}</div>}
@@ -125,7 +145,7 @@ export function CompliancePortal({ configured, turnstileSiteKey }: { configured:
     <section className={styles.requestSection} aria-labelledby="compliance-request-title">
       <div className={styles.sectionCopy}><span>02 · 资料申请</span><h2 id="compliance-request-title">没有找到，提交申请。</h2><p>提交商品、批次代码与订单信息。我们核对后通常在 1 个工作日内回传，并按对应产品和文件类型归档。</p></div>
       {ticketId ? <TicketReceipt ticketId={ticketId} /> : <form className={styles.formCard} onSubmit={submitRequest}>
-        <label>商品与规格<select className="field" name="productKey" required defaultValue=""><option value="" disabled>请选择商品</option>{complianceProductGroups.map((group) => <optgroup label={group.label} key={group.label}>{group.options.map((product) => <option value={product.key} key={product.key}>{product.label}</option>)}</optgroup>)}</select></label>
+        <ComplianceProductSelect id="request-selection" />
         <fieldset><legend>需要的文件</legend><div className={styles.checkGrid}>{complianceDocumentTypes.map((type) => <label key={type.value}><input type="checkbox" name="documentTypes" value={type.value} />{type.label}</label>)}</div></fieldset>
         <div className={styles.twoColumns}>
           <label>桶底 Batch / Lot<input className="field" name="batchCode" autoCapitalize="characters" autoComplete="off" minLength={5} maxLength={48} required placeholder="完整批次代码" /></label>
@@ -137,7 +157,7 @@ export function CompliancePortal({ configured, turnstileSiteKey }: { configured:
         </div>
         <label className="honeypot" aria-hidden="true">网站<input name="website" tabIndex={-1} autoComplete="off" /></label>
         <label className={styles.consent}><input type="checkbox" name="consent" required /><span>我同意理想营养仅为订单核验、批次匹配和资料回传使用上述信息。回传文件仅供本人备份参考，不作二次传播。</span></label>
-        {configured && <div className="cf-turnstile" data-sitekey={turnstileSiteKey} data-theme="light" />}
+        {configured && <div id="request-verification" className="cf-turnstile" data-sitekey={turnstileSiteKey} data-theme="light" />}
         <button className="btn" type="submit" disabled={!configured || requestStatus === "submitting"}>{requestStatus === "submitting" ? "正在提交…" : "提交资料申请"}</button>
         {requestMessage && <p className={requestStatus === "error" ? styles.error : styles.message} role="status">{requestMessage}</p>}
       </form>}

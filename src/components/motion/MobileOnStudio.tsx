@@ -1,25 +1,45 @@
 "use client";
-import { StudioContextGuard } from "./StudioContextGuard";
-import { MutableRefObject, RefObject, Suspense, useEffect, useRef } from "react";
-import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { Group, MathUtils, NoToneMapping } from "three";
+
+import { type RefObject, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
+import { Group, MathUtils } from "three";
 import { OnChocolateTub } from "./OnChocolateTub";
 import { OnStudioLighting } from "./OnStudioLighting";
-import { smooth } from "@/lib/studio-motion";
-type Props={section:RefObject<HTMLElement|null>;progress:MutableRefObject<number>;sky:boolean;running:boolean;onReady:()=>void;onFailure:()=>void};
-function Hero({progress,running,onReady,sky}:Props){
- const group=useRef<Group>(null),current=useRef(0),time=useRef(0),frames=useRef(0);
- const {viewport,invalidate}=useThree();
- useEffect(()=>{invalidate();},[invalidate]);
- useFrame((_,delta)=>{
-  if(!group.current)return;
-  if(running){current.current=MathUtils.damp(current.current,progress.current,7,Math.min(delta,.05));time.current+=Math.min(delta,.05);}
-  const p=smooth(current.current),t=time.current;
-  group.current.rotation.set(.08+.12*p+Math.sin(t*.45)*.035,sky?.25-.55*p:-.18+.55*p,sky?.18-.28*p:-.10+.16*p);
-  group.current.position.set((sky?-.12:.09)*Math.sin(p*Math.PI),Math.sin(t*.5)*.035,sky?.12*Math.sin(p*Math.PI):0);
-  group.current.scale.setScalar(Math.min(viewport.width/3.15,viewport.height/3.9)*(sky?.90+.08*p:1));
-  if(frames.current++===2)onReady();
- });
- return <><group ref={group}><OnChocolateTub motionSurface/></group><OnStudioLighting motion resolution={128}/></>;
+
+// Portrait framing for the shared Canvas. The two views occupy the same
+// rectangles as the HTML posters, leaving copy and touch targets unobstructed.
+export function MobileOnStudio({ track, pair, running, onPainted }: {
+  track: RefObject<HTMLDivElement | null>;
+  pair: boolean;
+  running: boolean;
+  onPainted: (index: number) => void;
+}) {
+  const actors = useRef<Group[]>([]);
+  const time = useRef(0);
+  useFrame(({ camera }, delta) => {
+    if (!track.current) return;
+    const rect = track.current.getBoundingClientRect();
+    if (!rect.width || !rect.height || rect.bottom <= 0 || rect.top >= window.innerHeight) return;
+    if (running) time.current += Math.min(delta, .05);
+    const height = 2 * camera.position.z * Math.tan(MathUtils.degToRad(34 / 2));
+    const width = height * rect.width / rect.height;
+    const scale = Math.min(width / (pair ? 6.55 : 3.7), height / (pair ? 4.25 : 3.95));
+    const offset = (window.innerHeight - rect.top - rect.bottom) / (window.innerHeight + rect.height);
+    actors.current.forEach((actor, index) => {
+      const side = pair ? (index === 0 ? -1 : 1) : 0;
+      const t = time.current * .65 + index * 1.8;
+      actor.scale.setScalar(scale);
+      actor.position.set(side * width * .245, scale * (.0655 + .06 * Math.sin(t)), 0);
+      actor.rotation.set(.045 + Math.cos(t) * .035, side * -.08 + offset * .5 + Math.cos(t) * .06,
+        (pair ? side * .245 : .18) + Math.sin(t) * .035);
+    });
+  });
+
+  return <>
+    {(pair ? [0, 1] : [0]).map((index) => <group key={index}
+      ref={(node) => { if (node) actors.current[index] = node; }}>
+      <OnChocolateTub motionSurface onPainted={() => onPainted(pair ? index : 3)} />
+    </group>)}
+    <OnStudioLighting motion resolution={128} />
+  </>;
 }
-export default function MobileOnStudio(props:Props){return <Canvas camera={{position:[0,0,5],fov:34,near:.1,far:40}} dpr={[1,1.25]} frameloop={props.running?"always":"demand"} gl={{antialias:true,alpha:true,powerPreference:"low-power",toneMapping:NoToneMapping}} ><StudioContextGuard onFailure={props.onFailure}/><Suspense fallback={null}><Hero {...props}/></Suspense></Canvas>;}

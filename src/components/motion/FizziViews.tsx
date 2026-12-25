@@ -6,23 +6,26 @@
  * Source numeric Hero choreography is in lib/fizzi-hero-timeline.ts.
  * No Fizzi brand images, models, fonts or HDR files are distributed.
  */
-import { ReactNode, RefObject, Suspense, useEffect, useMemo, useRef } from "react";
+import { ReactNode, RefObject, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { View } from "@react-three/drei";
 import { Group, InstancedMesh, MeshPhysicalMaterial, NoToneMapping, Object3D, SphereGeometry, Vector3 } from "three";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { addFizziEntrance, addFizziScrollTracks, resetFizziActors } from "@/lib/fizzi-hero-timeline";
+import { addFizziScrollTracks, resetFizziActors } from "@/lib/fizzi-hero-timeline";
 import { OnChocolateTub } from "./OnChocolateTub";
 import { OnStudioLighting } from "./OnStudioLighting";
 import { OnSkyDive } from "./OnSkyDive";
+import { MobileOnStudio } from "./MobileOnStudio";
+import { StudioContextGuard } from "./StudioContextGuard";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
 type Props = {
   primary: RefObject<HTMLElement | null>; primaryView: RefObject<HTMLDivElement | null>;
+  pair: RefObject<HTMLDivElement | null>; solo: RefObject<HTMLDivElement | null>; stacked: boolean;
   sky: RefObject<HTMLElement | null>; skyView: RefObject<HTMLDivElement | null>;
-  running: boolean; onReady: () => void; onFailure: () => void;
+  running: boolean; onReady: (part: "pair" | "solo" | "sky") => void; onFailure: () => void;
 };
 
 // 与源 Drei Float 完全相同的速度/幅度/方程。独立累加时间只为暂停恢复
@@ -41,6 +44,7 @@ function SourceFloat({ running, children }: { running: boolean; children: ReactN
   return <group ref={group}>{children}</group>;
 }
 
+const bubbleCount = 108;
 function SourceBubbles({ running }: { running: boolean }) {
   const mesh = useRef<InstancedMesh>(null);
   const state = useMemo(() => {
@@ -58,12 +62,12 @@ function SourceBubbles({ running }: { running: boolean }) {
         #include <opaque_fragment>`);
     };
     material.customProgramCacheKey = () => "spnc-sphere-thin-shell-v20";
-    return { geometry: new SphereGeometry(.05, 24, 20), material,
-      object: new Object3D(), speeds: Float32Array.from({ length: 300 }, () => gsap.utils.random(.002, .01)) };
+    return { geometry: new SphereGeometry(.05, 14, 10), material,
+      object: new Object3D(), speeds: Float32Array.from({ length: bubbleCount }, () => gsap.utils.random(.002, .01)) };
   }, []);
   useEffect(() => {
     if (!mesh.current) return;
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < bubbleCount; i++) {
       state.object.position.set(gsap.utils.random(-4, 4), gsap.utils.random(-4, 4), gsap.utils.random(-4, 3.5));
       state.object.updateMatrix(); mesh.current.setMatrixAt(i, state.object.matrix);
     }
@@ -72,7 +76,7 @@ function SourceBubbles({ running }: { running: boolean }) {
   }, [state]);
   useFrame((_, delta) => {
     if (!running || !mesh.current) return;
-    for (let i = 0; i < 300; i++) {
+    for (let i = 0; i < bubbleCount; i++) {
       mesh.current.getMatrixAt(i, state.object.matrix); state.object.position.setFromMatrixPosition(state.object.matrix);
       state.object.position.y += state.speeds[i] * Math.min(delta, .05) * 60;
       if (state.object.position.y > 4) state.object.position.set(gsap.utils.random(-4, 4), -2, gsap.utils.random(-4, 3.5));
@@ -80,23 +84,34 @@ function SourceBubbles({ running }: { running: boolean }) {
     }
     mesh.current.instanceMatrix.needsUpdate = true;
   });
-  return <instancedMesh ref={mesh} args={[state.geometry, state.material, 300]} />;
+  return <instancedMesh ref={mesh} args={[state.geometry, state.material, bubbleCount]} />;
 }
 
-function HeroScene({ primary, running, onReady }: Pick<Props, "primary" | "running" | "onReady">) {
-  const group = useRef<Group>(null), actors = useRef<Group[]>([]), entrances = useRef<Group[]>([]);
-  const intro = useRef<gsap.core.Timeline | null>(null), scroll = useRef<gsap.core.Timeline | null>(null);
+function HeroScene({ primary, primaryView, running, onPainted }: Pick<Props, "primary" | "primaryView" | "running"> & {
+  onPainted: (index: number) => void;
+}) {
+  const framing = useRef<Group>(null);
+  useEffect(() => {
+    const stage = primaryView.current;
+    if (!stage) return;
+    const fit = () => {
+      if (stage.offsetHeight) framing.current?.scale.setScalar(Math.min(1.35, stage.offsetWidth / stage.offsetHeight / 1.78));
+    };
+    fit();
+    const resize = new ResizeObserver(fit);
+    resize.observe(stage);
+    return () => resize.disconnect();
+  }, [primaryView]);
+  const group = useRef<Group>(null), actors = useRef<Group[]>([]);
+  const scroll = useRef<gsap.core.Timeline | null>(null);
   const { invalidate, camera, gl } = useThree();
   const qa = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("motionQA");
   const fixedFloat = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("motionMeasure");
   useGSAP(() => {
     if (!primary.current || !group.current || actors.current.length !== 5) return;
     resetFizziActors(group.current, actors.current);
-    entrances.current.forEach((item) => { item.position.set(0, 0, 0); item.rotation.set(0, 0, 0); });
-    intro.current = gsap.timeline({ defaults: { duration: 3, ease: "back.out(1.4)" }, onUpdate: invalidate });
-    if (window.scrollY < 20) addFizziEntrance(intro.current, entrances.current);
     scroll.current = gsap.timeline({ defaults: { duration: 2 }, onUpdate: invalidate,
-      scrollTrigger: { trigger: primary.current, start: "top top+=76", end: "bottom bottom", scrub: 1.5, onUpdate: () => invalidate() } });
+      scrollTrigger: { trigger: primary.current, start: () => "top top+=" + (parseFloat(getComputedStyle(primaryView.current!).top) || 0), end: "bottom bottom", scrub: 1.5, onUpdate: () => invalidate() } });
     addFizziScrollTracks(scroll.current, group.current, actors.current);
     // 用户确认首屏双桶，第二屏只保留一个主角：原始两桶轨迹不变，
     // 在聚拢前退出；不再渲染原五产品阵列中的欧福占位。
@@ -104,10 +119,8 @@ function HeroScene({ primary, running, onReady }: Pick<Props, "primary" | "runni
       actor.scale.setScalar(1);
       scroll.current!.to(actor.scale, { x: 0, y: 0, z: 0, duration: .45 }, 1.25);
     });
-    onReady();
-    return () => { intro.current = null; scroll.current = null; };
-  }, { dependencies: [primary, invalidate, onReady], revertOnUpdate: true });
-  useEffect(() => { if (running) intro.current?.resume(); else intro.current?.pause(); invalidate(); }, [running, invalidate]);
+    return () => { scroll.current = null; };
+  }, { dependencies: [primary, primaryView, invalidate], revertOnUpdate: true });
   useFrame(() => {
     if (!qa || !group.current) return;
     const node = primary.current;
@@ -116,10 +129,9 @@ function HeroScene({ primary, running, onReady }: Pick<Props, "primary" | "runni
     const position = new Vector3();
     const value = {
       progress: scroll.current?.progress(), targetProgress: scroll.current?.scrollTrigger?.progress,
-      timelineDuration: scroll.current?.duration(), entrance: intro.current?.progress(),
+      timelineDuration: scroll.current?.duration(),
       group: { position: group.current.position.toArray(), rotation: group.current.rotation.toArray().slice(0, 3) },
       actors: actors.current.map((actor) => ({ position: actor.position.toArray(), rotation: actor.rotation.toArray().slice(0, 3), matrix: actor.matrixWorld.toArray() })),
-      entrances: entrances.current.map((actor) => ({ position: actor.position.toArray(), rotation: actor.rotation.toArray().slice(0, 3) })),
       models: actors.current.map((actor) => { const model = actor.getObjectByName("on-whole-tub"); return model ? { matrix: model.matrixWorld.toArray(), worldPosition: model.getWorldPosition(position).toArray() } : null; }),
       camera: { position: camera.position.toArray(), projection: camera.projectionMatrix.toArray() },
       drawCalls: gl.info.render.calls,
@@ -128,27 +140,43 @@ function HeroScene({ primary, running, onReady }: Pick<Props, "primary" | "runni
   });
   const product = (index: number) => <group name={`fizzi-actor-${index + 1}`} ref={(value) => { if (value) actors.current[index] = value; }}>
     <SourceFloat running={running && !fixedFloat}>
-      {index !== 2 && index !== 4 && <group scale={.43} position-y={.0655 * .43}><OnChocolateTub /></group>}
+      {index !== 2 && index !== 4 && <group scale={.43} position-y={.0655 * .43}><OnChocolateTub onPainted={() => onPainted(index)} /></group>}
     </SourceFloat>
   </group>;
   return <>
-    <group ref={group} name="fizzi-source-group">
-      {[0, 1].map((index) => <group key={index} ref={(value) => { if (value) entrances.current[index] = value; }}>{product(index)}</group>)}
-      {[2, 3, 4].map((index) => <group key={index}>{product(index)}</group>)}
-    </group>
+    <group ref={framing}><group ref={group} name="fizzi-source-group">
+      {[0, 1, 2, 3, 4].map((index) => <group key={index}>{product(index)}</group>)}
+    </group></group>
     <SourceBubbles running={running} />
-    <OnStudioLighting />
+    <OnStudioLighting resolution={128} />
   </>;
 }
 
-export default function FizziViews(props: Props) {
-  return <Canvas camera={{ position: [0, 0, 5], fov: 30 }} dpr={[1, 1.5]} frameloop={props.running ? "always" : "demand"}
-    gl={{ antialias: true, alpha: true, toneMapping: NoToneMapping }}
-    onCreated={({ gl }) => {
-      if (props.primary.current) props.primary.current.dataset.rendererReadyMs = performance.now().toFixed(1);
-      gl.domElement.addEventListener("webglcontextlost", props.onFailure, { once: true });
-    }}>
-    <View track={props.primaryView as RefObject<HTMLDivElement>} index={1}><Suspense fallback={null}><HeroScene {...props} /></Suspense></View>
-    <View track={props.skyView as RefObject<HTMLDivElement>} index={2}><Suspense fallback={null}><OnSkyDive section={props.sky} running={props.running} /></Suspense></View>
+
+export default function FizziViews({ stacked, primary, primaryView, pair, solo, sky, skyView, running, onReady, onFailure }: Props) {
+  const painted = useRef(new Set<number>());
+  const report = useCallback((index: number) => {
+    painted.current.add(index);
+    if (index === 3) onReady("solo");
+    else if (painted.current.has(0) && painted.current.has(1)) onReady("pair");
+  }, [onReady]);
+
+  return <Canvas camera={{ position: [0, 0, 5], fov: stacked ? 34 : 30 }} dpr={[1, 1.25]}
+    frameloop={running ? "always" : "demand"}
+    gl={{ antialias: true, alpha: true, toneMapping: NoToneMapping, powerPreference: stacked ? "low-power" : "default" }}>
+    <StudioContextGuard onFailure={onFailure} />
+    {stacked ? <>
+      <View track={pair as RefObject<HTMLDivElement>} index={1}><Suspense fallback={null}>
+        <MobileOnStudio track={pair} pair running={running} onPainted={report} />
+      </Suspense></View>
+      <View track={solo as RefObject<HTMLDivElement>} index={2}><Suspense fallback={null}>
+        <MobileOnStudio track={solo} pair={false} running={running} onPainted={report} />
+      </Suspense></View>
+    </> : <View track={primaryView as RefObject<HTMLDivElement>} index={1}><Suspense fallback={null}>
+      <HeroScene primary={primary} primaryView={primaryView} running={running} onPainted={report} />
+    </Suspense></View>}
+    <View track={skyView as RefObject<HTMLDivElement>} index={3}><Suspense fallback={null}>
+      <OnSkyDive section={sky} mobile={stacked} running={running} nativeScroll onPainted={() => onReady("sky")} />
+    </Suspense></View>
   </Canvas>;
 }

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { catalog } from "@/data/catalog";
+import { complianceProductOptions } from "@/data/compliance";
 import { anonymousRequestHash, createTicketId, isSameOriginRequest } from "@/lib/ticket-server";
 import { maskContact, maskOrderNumber, validateTicketInput } from "@/lib/tickets";
 
@@ -34,13 +36,40 @@ describe("售后工单业务规则", () => {
     expect(missing.errors).toContain("请填写完整的桶底 Batch / Lot 批次代码。");
     expect(missing.errors).toContain("请至少选择一种需要申请的合规文件。");
 
+    const product = complianceProductOptions[0];
     const valid = validateTicketInput({
       ...validInput,
       kind: "compliance-document",
+      productKey: product.key,
+      productName: product.productName,
+      variant: product.variantLabel,
       batchCode: "L2407A01",
       documentTypes: "customs-declaration,quality-report",
     });
     expect(valid.errors).toEqual([]);
+  });
+
+  it("普通售后仅认原商品目录，不接受合规选项作为别名", () => {
+    expect(catalog).toHaveLength(10);
+    for (const { name } of catalog) {
+      expect(validateTicketInput({ ...validInput, productName: name }).errors).toEqual([]);
+    }
+    for (const product of complianceProductOptions) {
+      expect(validateTicketInput({ ...validInput, productName: product.productName }).data).toBeUndefined();
+      expect(validateTicketInput({ ...validInput, productKey: product.key }).data).toBeUndefined();
+    }
+  });
+
+  it("合规申请的条码、原名和规格必须对应同一个商品，不能沿用普通售后名称", () => {
+    const input = { ...validInput, kind: "compliance-document", batchCode: "LOT240701", documentTypes: "other" };
+    expect(validateTicketInput(input).data).toBeUndefined();
+    for (const product of complianceProductOptions) {
+      const selection = { ...input, productName: product.productName, variant: product.variantLabel };
+      const accepted = complianceProductOptions.filter(({ key }) =>
+        validateTicketInput({ ...selection, productKey: key }).data,
+      );
+      expect(accepted.map(({ key }) => key)).toEqual([product.key]);
+    }
   });
 
   it("拒绝无效订单号、短描述和未同意隐私说明", () => {

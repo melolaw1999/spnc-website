@@ -1,4 +1,172 @@
-/* 首次HTML即可按视口选对版式，避免等待JS后从桌面海报跳到手机版。 */
-.mobile { display:none; }
-.desktop { display:block; }
-@media(max-width:760px) { .mobile { display:block; } .desktop { display:none; } }
+.story {
+  --nav: 76px;
+  --frame: max(270px, calc(100svh - var(--nav)));
+  --stacked: 0;
+  --poster-only: 0;
+  position: relative;
+  isolation: isolate;
+  color: #0755aa;
+  background: #fff;
+}
+
+/* The layout and calls to action always belong to the page, not the canvas. */
+.canvas { position: fixed; inset: 0; z-index: 1; visibility: hidden; }
+.canvas, .canvas * { pointer-events: none !important; }
+.story[data-enhanced="true"] .canvas { visibility: visible; }
+.story [data-painted="true"] img { visibility: hidden; }
+.story :is(a, button):focus-visible { outline: 3px solid #167ee4; outline-offset: 5px; }
+.primary {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  background: linear-gradient(#fff 45%, #edf6ff 90%);
+}
+/* The sticky view is bounded by exactly two chapters. A negative bottom
+   margin would extend its sticky range over the separate sky scene. */
+.primaryView {
+  grid-area: 1 / 1 / 3 / 2;
+  align-self: start;
+  position: sticky;
+  top: var(--nav);
+  height: var(--frame);
+  pointer-events: none;
+}
+.intro, .second, .sky {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-height: var(--frame);
+  scroll-margin-top: var(--nav);
+  overflow: clip;
+}
+.intro { grid-area: 1 / 1 / 2 / 2; text-align: center; }
+.second { grid-area: 2 / 1 / 3 / 2; }
+.centerCopy, .sideCopy { position: relative; z-index: 2; }
+.centerCopy { padding: 20px 0 40px; }
+.centerCopy h1, .sideCopy h2 { margin: 0; font-weight: 900; letter-spacing: -.055em; }
+.centerCopy h1 { font-size: clamp(34px, min(7vw, 15svh), 136px); line-height: 1.02; }
+.centerCopy h1 small {
+  display: block;
+  margin-bottom: clamp(10px, 2svh, 20px);
+  font-size: clamp(16px, 2.1vw, 26px);
+  font-weight: 600;
+  letter-spacing: .04em;
+}
+.centerCopy h1 span, .sideCopy h2 span { display: block; }
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: clamp(10px, 1.2vw, 16px);
+  margin-top: clamp(18px, 4svh, 38px);
+}
+.actions :global(.btn) {
+  min-height: 46px;
+  padding: 12px clamp(16px, 1.5vw, 22px);
+  font-size: clamp(14px, 1.14vw, 16px);
+  color: #fff;
+  background: #0755aa;
+  border: 1px solid #0755aa;
+  white-space: nowrap;
+}
+.actions :global(.secondary) { background: #fff; color: #0755aa; }
+.actions :global(.btn):hover { color: #fff; background: #053e7e; border-color: #053e7e; }
+.pair, .solo, .skyView {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.pair img, .solo img, .skyView img { object-fit: contain; flex: none; }
+.pair { justify-content: space-between; }
+.pair img { width: 38%; height: 76%; }
+.pair img:first-child { transform: rotate(-26deg) translateX(-7%); }
+.pair img:last-child { transform: rotate(26deg) translateX(7%); }
+.sideCopy { margin-left: max(7%, calc(50% - 600px)); }
+.sideCopy h2 { font-size: clamp(32px, 5.55vw, 86px); line-height: 1.13; }
+.sideCopy .actions { justify-content: flex-start; }
+.solo { left: 43%; }
+.solo img { width: 93%; height: 78%; transform: rotate(16deg); }
+.sky {
+  background:
+    radial-gradient(ellipse at 8% 32%, #fff9, transparent 38%),
+    radial-gradient(ellipse at 96% 70%, #fffb, transparent 36%),
+    linear-gradient(#edf6ff, #c0f0f5);
+}
+.sky h2 {
+  position: absolute;
+  top: 5%;
+  left: 0;
+  width: 100%;
+  margin: 0;
+  color: #f97315;
+  text-align: center;
+  font-size: min(20vw, 25svh, 252px);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -.055em;
+}
+.skyView img { width: min(86%, 840px); height: 77%; transform: translateY(7%) rotate(-28deg); }
+
+@media (max-width: 760px) {
+  .story { --nav: 72px; }
+}
+
+/* Portrait composition keeps the same double hero, single selection and sky.
+   A canvas can replace individual posters without changing the content order. */
+@media (orientation: portrait) {
+  .story { --stacked: 1; --frame: max(400px, calc(100svh - var(--nav))); }
+  .primaryView { display: none; }
+  .intro, .second {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    height: var(--frame);
+    gap: clamp(8px, 1.6svh, 22px);
+    /* Keep the preceding controls above the visible edge on a direct chapter jump. */
+    padding: clamp(20px, 5svh, 70px) 0 clamp(80px, 9.5svh, 96px);
+    text-align: center;
+  }
+  .centerCopy, .sideCopy { display: contents; }
+  .centerCopy h1, .sideCopy h2, .actions { position: relative; z-index: 2; grid-row: 1; }
+  .centerCopy h1 { font-size: clamp(38px, min(13.7vw, 8.4svh), 98px); line-height: 1.06; }
+  .centerCopy h1 small { font-size: clamp(16px, 2.3svh, 26px); margin-bottom: clamp(8px, 1.8svh, 20px); }
+  .sideCopy h2 { font-size: clamp(36px, min(12vw, 8svh), 86px); }
+  .actions, .sideCopy .actions { grid-row: 3; justify-content: center; margin-top: 0; }
+  .actions :global(.btn) { padding-inline: clamp(16px, 5vw, 26px); }
+  .pair, .solo {
+    position: relative;
+    inset: auto;
+    grid-row: 2;
+    height: 100%;
+    width: 100%;
+    min-height: 0;
+    min-width: 0;
+    justify-content: center;
+  }
+  .pair img { width: 77%; height: 96%; }
+  .pair img:first-child { margin-right: -27%; transform: rotate(-15deg); }
+  .pair img:last-child { transform: rotate(15deg); }
+  .solo img { height: 100%; width: 98%; transform: rotate(12deg); }
+  .sky h2 { top: 9%; font-size: min(32vw, 16svh); }
+  .skyView img { width: 100%; height: 78%; }
+}
+
+/* A short landscape viewport uses the same framed posters with larger tap areas. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .story { --poster-only: 1; --frame: max(226px, calc(100svh - var(--nav))); }
+  .centerCopy { padding: 8px 0; }
+  .centerCopy h1 { font-size: clamp(30px, min(7.7vw, 12svh), 52px); }
+  .centerCopy h1 small { font-size: 14px; margin-bottom: 8px; }
+  .actions { gap: 8px; margin-top: 14px; }
+  .actions :global(.btn) { font-size: 13px; padding: 9px 13px; min-height: 44px; }
+  .pair img { width: 34%; height: 78%; }
+  .sideCopy h2 { font-size: min(6vw, 13svh); }
+}
+
+@media (min-aspect-ratio: 12/5) {
+  .story { --poster-only: 1; }
+}

@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import * as React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { enterpriseContacts, mailto } from "@/data/contacts";
 
 const sourceFiles = (dir: string): string[] =>
@@ -76,8 +78,9 @@ describe("官网定位与联系信息", () => {
     expect(onPage).not.toContain("compact-hero");
     expect(homePage).toContain("<HomeProductMotion");
     const motion = readFileSync(path.join(process.cwd(), "src/components/HomeProductMotion.tsx"), "utf8");
-    expect(motion).toContain("<MobileHomeStory");
-    expect(motion).toContain("<FizziDesktopHero");
+    expect(motion).toContain('import("./motion/FizziViews")');
+    expect(motion).toContain("prefers-reduced-motion: reduce");
+    expect(motion).toContain("saveData");
     expect(featured).toContain("理想营养");
     expect(featured).toContain("三个版本");
     expect(homePage).toContain("探索 ON 全系列");
@@ -90,12 +93,41 @@ describe("官网定位与联系信息", () => {
     expect(carousel).toContain("暂停自动播放");
   });
 
+  it("首页在脚本运行前共用唯一标题、双桶、选购、穿云与可点击的购买入口", async () => {
+    // Vitest reads the project's preserved JSX without Next's JSX transform.
+    vi.stubGlobal("React", React);
+    try {
+      const { HomeProductMotion } = await import("@/components/HomeProductMotion");
+      const html = renderToStaticMarkup(React.createElement(HomeProductMotion));
+      expect(html.match(/<h1\b/g)).toHaveLength(1);
+      expect(html.match(/<section\b/g)).toHaveLength(3);
+      expect(html.match(/id="on-showcase"/g)).toHaveLength(1);
+      expect(html.match(/id="on-skydive"/g)).toHaveLength(1);
+      const [intro, choice, sky] = html.split("<section").slice(1);
+      expect(intro.match(/<img\b/g)).toHaveLength(2);
+      expect(intro).toContain("下一次突破");
+      expect(intro).toMatch(/href="\/on"[^>]*>探索全系列/);
+      expect(intro).toMatch(/href="https:\/\/spnc\.taobao\.com[^"]*"[^>]*>前往淘宝店/);
+      expect(choice).toContain('id="on-showcase"');
+      expect(choice).toContain("你的训练，");
+      expect(choice).toMatch(/href="\/on"[^>]*>浏览商品/);
+      expect(choice.match(/<img\b/g)).toHaveLength(1);
+      expect(sky).toContain('id="on-skydive"');
+      expect(sky).toContain("突破");
+      expect(sky.match(/<img\b/g)).toHaveLength(1);
+      expect(html).not.toMatch(/<canvas|ovodan|蛋清蛋白饮|选购欧福/i);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("首页两端撤下欧福蛋白饮，保留独立的包装预览", () => {
     const home = [
       "src/app/page.tsx",
       "src/components/HomeProductMotion.tsx",
-      "src/components/MobileHomeStory.tsx",
-      "src/components/FizziDesktopHero.tsx",
+      "src/components/motion/FizziViews.tsx",
+      "src/components/motion/MobileOnStudio.tsx",
+      "src/components/motion/OnSkyDive.tsx",
     ].map((file) => readFileSync(path.join(process.cwd(), file), "utf8")).join("\n");
     expect(home).not.toMatch(/OvodanStory|OvodanStudio|ovodan-showcase|ovodan-3d|蛋清蛋白饮|passionfruit-front\.jpg|strawberry-front\.png/);
     const preview = readFileSync(path.join(process.cwd(), "src/app/preview/ovodan-3d/page.tsx"), "utf8");

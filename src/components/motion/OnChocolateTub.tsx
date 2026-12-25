@@ -1,14 +1,31 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { useTexture } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Color, MeshStandardMaterial, SRGBColorSpace, Vector3 } from "three";
+import { type Camera, Color, type Mesh, MeshStandardMaterial, SRGBColorSpace, Vector3 } from "three";
 import { onChocolateLabel } from "@/data/on-chocolate-label";
 import { createChocolateLabelGeometry } from "@/lib/on-chocolate-geometry";
 import { OnTubShell } from "./OnGoldTub";
 
-export function OnChocolateTub({ onReady, gray = false, motionSurface = false }: { onReady?: () => void; gray?: boolean; motionSurface?: boolean } = {}) {
+export function OnChocolateTub({ onReady, onPainted, gray = false, motionSurface = false }: {
+  onReady?: () => void; onPainted?: () => void; gray?: boolean; motionSurface?: boolean;
+} = {}) {
+  const label = useRef<Mesh>(null), paintedFrame = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (paintedFrame.current !== null) cancelAnimationFrame(paintedFrame.current);
+    paintedFrame.current = null;
+  }, []);
+  // Texture loading and scene mounting alone do not put a product on screen.
+  // Signal after the label draw, with its centre in the actual view frustum.
+  const afterLabelDraw = (camera: Camera) => {
+    if (!onPainted || paintedFrame.current !== null || !label.current) return;
+    const world = label.current.matrixWorld;
+    if (Math.abs(world.determinant()) < .00001) return;
+    const center = new Vector3().setFromMatrixPosition(world).project(camera);
+    if (Math.abs(center.x) > .95 || Math.abs(center.y) > .95 || Math.abs(center.z) > 1) return;
+    paintedFrame.current = requestAnimationFrame(onPainted);
+  };
   const scene = useThree((state) => state.scene);
   const texture = useTexture(onChocolateLabel.texture);
   const geometry = useMemo(createChocolateLabelGeometry, []);
@@ -57,7 +74,8 @@ export function OnChocolateTub({ onReady, gray = false, motionSurface = false }:
     }
   });
   useEffect(() => () => { geometry.dispose(); material.dispose(); }, [geometry, material]);
-  return <OnTubShell gray={gray} motionSurface={motionSurface}><mesh name="on-label" geometry={geometry} material={gray ? undefined : material}>
+  return <OnTubShell gray={gray} motionSurface={motionSurface}><mesh ref={label} name="on-label" geometry={geometry} material={gray ? undefined : material}
+    onAfterRender={onPainted ? (_renderer, _scene, camera) => afterLabelDraw(camera) : undefined}>
     {gray && <meshStandardMaterial color="#777777" roughness={.5} toneMapped={false} />}
   </mesh></OnTubShell>;
 }

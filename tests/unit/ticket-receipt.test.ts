@@ -54,9 +54,24 @@ describe("工单回执", () => {
     expect(saveTicket).not.toHaveBeenCalled();
   });
 
-  it("已有实存工单时返回同一编号，不再写入", async () => {
+  it("仅查到编号、没有完整提交内容时不给成功回执", async () => {
     vi.mocked(reservePrivateMarker).mockResolvedValue({ created: false, existing: { ticketId: existingId } });
     vi.mocked(getTicket).mockResolvedValue({ id: existingId } as Awaited<ReturnType<typeof getTicket>>);
+    const response = await submit();
+    expect(response.status).toBe(409);
+    expect(await response.json()).not.toHaveProperty("ticketId");
+    expect(saveTicket).not.toHaveBeenCalled();
+  });
+
+  it("已有实存的同一普通工单时返回原编号，不再写入", async () => {
+    vi.mocked(reservePrivateMarker).mockResolvedValue({ created: false, existing: { ticketId: existingId } });
+    vi.mocked(getTicket).mockResolvedValue({
+      id: existingId, kind: "package-damage", status: "reviewing",
+      orderNumber: "QA-synthetic", orderDate: "2000-01-01", productName: catalog[0].name,
+      variant: "", campaignCode: "", description: "这是本机回归测试，只使用虚构工单。",
+      contactMethod: "email", contactValue: "fixture@example.invalid", evidence: [], internalNotes: [],
+      createdAt: "2000-01-01T00:00:00.000Z", updatedAt: "2000-01-02T00:00:00.000Z", requestHash: "fixture",
+    });
     const response = await submit();
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ticketId: existingId, duplicate: true });
