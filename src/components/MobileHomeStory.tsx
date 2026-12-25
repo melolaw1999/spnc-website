@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { onChocolateLabel } from "@/data/on-chocolate-label";
 import { TaobaoButton } from "./TaobaoButton";
-import { StudioBoundary } from "./OvodanStory";
+import { StudioBoundary } from "./StudioBoundary";
 import { useStudioScroll } from "./useStudioScroll";
 import styles from "./MobileHomeStory.module.css";
 const Scene = dynamic(() => import("./motion/MobileOnStudio"), { ssr:false });

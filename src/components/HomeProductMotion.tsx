@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { MobileHomeStory } from "./MobileHomeStory";
-import { OvodanStory } from "./OvodanStory";
 import { FizziDesktopHero } from "./FizziDesktopHero";
 import styles from "./HomeProductMotion.module.css";
 
@@ -14,6 +13,9 @@ export function HomeProductMotion() {
     update(); query.addEventListener("change", update);
     return () => query.removeEventListener("change", update);
   }, []);
-  return <>{desktop === null ? <><div className={styles.mobile}><MobileHomeStory interactive={false} /></div><div className={styles.desktop}><FizziDesktopHero interactive={false} /></div></>
-    : desktop ? <FizziDesktopHero interactive /> : <MobileHomeStory />}<OvodanStory /></>;
+  if (desktop === null) return <>
+    <div className={styles.mobile}><MobileHomeStory interactive={false} /></div>
+    <div className={styles.desktop}><FizziDesktopHero interactive={false} /></div>
+  </>;
+  return desktop ? <FizziDesktopHero interactive /> : <MobileHomeStory />;
 }

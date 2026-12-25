@@ -77,7 +77,6 @@ describe("官网定位与联系信息", () => {
     expect(homePage).toContain("<HomeProductMotion");
     const motion = readFileSync(path.join(process.cwd(), "src/components/HomeProductMotion.tsx"), "utf8");
     expect(motion).toContain("<MobileHomeStory");
-    expect(motion).toContain("<OvodanStory");
     expect(motion).toContain("<FizziDesktopHero");
     expect(featured).toContain("理想营养");
     expect(featured).toContain("三个版本");
@@ -89,6 +88,18 @@ describe("官网定位与联系信息", () => {
     expect(carousel).toContain("IntersectionObserver");
     expect(carousel).toContain("prefers-reduced-motion: reduce");
     expect(carousel).toContain("暂停自动播放");
+  });
+
+  it("首页两端撤下欧福蛋白饮，保留独立的包装预览", () => {
+    const home = [
+      "src/app/page.tsx",
+      "src/components/HomeProductMotion.tsx",
+      "src/components/MobileHomeStory.tsx",
+      "src/components/FizziDesktopHero.tsx",
+    ].map((file) => readFileSync(path.join(process.cwd(), file), "utf8")).join("\n");
+    expect(home).not.toMatch(/OvodanStory|OvodanStudio|ovodan-showcase|ovodan-3d|蛋清蛋白饮|passionfruit-front\.jpg|strawberry-front\.png/);
+    const preview = readFileSync(path.join(process.cwd(), "src/app/preview/ovodan-3d/page.tsx"), "utf8");
+    expect(preview).toContain("<OvodanRotateDemo");
   });
 
   it("首页与联系页面均提供淘宝旺旺客服入口", () => {

@@ -2,20 +2,15 @@
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { Component, ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ovodanFlavors } from "@/data/motion-products";
 import { OvodanLabelFlavor } from "@/data/ovodan-labels";
 import { TaobaoButton } from "./TaobaoButton";
+import { StudioBoundary } from "./StudioBoundary";
 import { useStudioScroll } from "./useStudioScroll";
 import styles from "./OvodanStory.module.css";
 
 const Studio = dynamic(() => import("./motion/OvodanStudio"), { ssr: false });
-export class StudioBoundary extends Component<{ children: ReactNode; onFailure: () => void }, { failed: boolean }> {
-  state = { failed: false };
-  static getDerivedStateFromError() { return { failed: true }; }
-  componentDidCatch() { this.props.onFailure(); }
-  render() { return this.state.failed ? null : this.props.children; }
-}
 
 export function OvodanStory() {
   const section = useRef<HTMLElement>(null), frame = useRef<HTMLDivElement>(null);
