@@ -40,6 +40,21 @@ function isMembershipPreview(pathname: string) {
 }
 
 export async function middleware(request: NextRequest) {
+  // 既有管理和会员入口只接受站内浏览器写入。旧客户端仍走原有身份校验。
+  const crossSiteWrite = !["GET", "HEAD", "OPTIONS"].includes(request.method)
+    && request.headers.get("sec-fetch-site") === "cross-site";
+  const response = crossSiteWrite
+    ? NextResponse.json({ error: "请从本站重新提交。" }, { status: 403 })
+    : await authorize(request);
+  response.headers.set("Cache-Control", "private, no-store, max-age=0");
+  response.headers.set("CDN-Cache-Control", "no-store");
+  response.headers.set("Vercel-CDN-Cache-Control", "no-store");
+  response.headers.set("Referrer-Policy", "no-referrer");
+  response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  return response;
+}
+
+async function authorize(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (isAdministration(pathname)) return requireTicketAdministrator(request);
   if (!isMembershipPreview(pathname)) return NextResponse.next();

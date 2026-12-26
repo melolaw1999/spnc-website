@@ -1,5 +1,5 @@
 // 原创云密度纹理。只生成环境云粒子，不处理商品标签或图片。
-export function createCloudDensityTexture(size = 512) {
+export function createCloudDensityTexture(size = 512, daylight = false) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = size;
   const context = canvas.getContext("2d")!, pixels = context.createImageData(size, size);
@@ -28,7 +28,7 @@ export function createCloudDensityTexture(size = 512) {
     const i = y * size + x, h = field[i]; if (h <= 0) continue;
     const dx = (field[i+1] - field[i-1]) * 12, dy = (field[i+size] - field[i-size]) * 12;
     const lit = Math.max(0, (-dx * .48 - dy * .68 + .58) / Math.hypot(dx,dy,1));
-    const light = Math.max(0, Math.min(1, .22 + lit * .95 - (y/size-.45)*.22));
+    const light = Math.max(0, Math.min(1, (daylight ? .45 : .22) + lit * .95 - (y/size-.45)*.22));
     const alpha = smooth(Math.min(1, h/.50)) * .94;
     const p = i * 4;
     pixels.data[p] = 166 + 85 * light;
@@ -38,6 +38,6 @@ export function createCloudDensityTexture(size = 512) {
   }
   context.putImageData(pixels,0,0);
   const softened = document.createElement("canvas"); softened.width = softened.height = size;
-  const soft = softened.getContext("2d")!; soft.filter = `blur(${6 * size / 512}px)`; soft.drawImage(canvas,0,0);
+  const soft = softened.getContext("2d")!; soft.filter = `blur(${(daylight ? 3.5 : 6) * size / 512}px)`; soft.drawImage(canvas,0,0);
   return softened.toDataURL("image/png");
 }

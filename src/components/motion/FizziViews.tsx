@@ -3,7 +3,8 @@
 /* View, Hero and bubble motion adapted from Prismic course-fizzi-next,
  * Apache-2.0, commit 84b5775. Modified 2026-10-02: real SPNC packaging,
  * existing header offset, motion controls, shared Canvas and diagnostics.
- * Source numeric Hero choreography is in lib/fizzi-hero-timeline.ts.
+ * Original trajectory remains in lib/fizzi-hero-timeline.ts. The current
+ * two-product opening keeps the centre clear for the heading and links.
  * No Fizzi brand images, models, fonts or HDR files are distributed.
  */
 import { ReactNode, RefObject, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
@@ -11,41 +12,39 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { View } from "@react-three/drei";
 import { Group, InstancedMesh, MeshPhysicalMaterial, NoToneMapping, Object3D, SphereGeometry, Vector3 } from "three";
 import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
-import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { addFizziScrollTracks, resetFizziActors } from "@/lib/fizzi-hero-timeline";
 import { OnChocolateTub } from "./OnChocolateTub";
 import { OnStudioLighting } from "./OnStudioLighting";
-import { OnSkyDive } from "./OnSkyDive";
+import { FlightClouds, MobileFlight } from "./MobileFlight";
+import { wideOpening } from "@/lib/mobile-flight";
 import { MobileOnStudio } from "./MobileOnStudio";
 import { StudioContextGuard } from "./StudioContextGuard";
 
-gsap.registerPlugin(useGSAP, ScrollTrigger);
 type Props = {
-  primary: RefObject<HTMLElement | null>; primaryView: RefObject<HTMLDivElement | null>;
+  primaryView: RefObject<HTMLDivElement | null>;
   pair: RefObject<HTMLDivElement | null>; solo: RefObject<HTMLDivElement | null>; stacked: boolean;
-  sky: RefObject<HTMLElement | null>; skyView: RefObject<HTMLDivElement | null>;
-  running: boolean; onReady: (part: "pair" | "solo" | "sky") => void; onFailure: () => void;
+  flight: RefObject<HTMLDivElement | null>;
+  introProgress: RefObject<number>; progress: RefObject<number>;
+  running: boolean; onReady: (part: "pair" | "solo") => void; onFailure: () => void;
 };
 
-// 与源 Drei Float 完全相同的速度/幅度/方程。独立累加时间只为暂停恢复
-// 保持原姿态，避免 Canvas frameloop 切换时 R3F 全局时钟归零造成跳动。
-function SourceFloat({ running, children }: { running: boolean; children: ReactNode }) {
+// Fade the opening float out before entering the scroll-driven cloud scene.
+function SourceFloat({ running, introProgress, children }: Pick<Props, "running" | "introProgress"> & { children: ReactNode }) {
   const group = useRef<Group>(null), phase = useRef(Math.random() * 10000), previous = useRef(0);
   useEffect(() => { previous.current = performance.now(); }, [running]);
   useFrame(() => {
     const now = performance.now(), elapsed = (now - previous.current) / 1000; previous.current = now;
     if (!running || !group.current) return;
-    phase.current += elapsed;
+    phase.current += Math.min(.05, elapsed);
     const t = phase.current / 4 * 1.5;
-    group.current.rotation.set(Math.cos(t) / 8, Math.sin(t) / 8, Math.sin(t) / 20);
-    group.current.position.y = Math.sin(t) / 10;
+    const amount = (1 - introProgress.current) ** 2;
+    group.current.rotation.set(amount * Math.cos(t) / 12, amount * Math.sin(t) / 12, amount * Math.sin(t) / 26);
+    group.current.position.y = amount * Math.sin(t) / 12;
   });
   return <group ref={group}>{children}</group>;
 }
 
-const bubbleCount = 108;
-function SourceBubbles({ running }: { running: boolean }) {
+const bubbleCount = 68;
+function SourceBubbles({ running, progress }: Pick<Props, "running" | "progress">) {
   const mesh = useRef<InstancedMesh>(null);
   const state = useMemo(() => {
     const material = new MeshPhysicalMaterial({ color: "#89bdd8", roughness: .07, metalness: 0, envMapIntensity: 2,
@@ -76,6 +75,9 @@ function SourceBubbles({ running }: { running: boolean }) {
   }, [state]);
   useFrame((_, delta) => {
     if (!running || !mesh.current) return;
+    state.material.opacity = .52 * Math.max(0, 1 - 3.5 * progress.current);
+    mesh.current.visible = state.material.opacity > 0;
+    if (!mesh.current.visible) return;
     for (let i = 0; i < bubbleCount; i++) {
       mesh.current.getMatrixAt(i, state.object.matrix); state.object.position.setFromMatrixPosition(state.object.matrix);
       state.object.position.y += state.speeds[i] * Math.min(delta, .05) * 60;
@@ -87,7 +89,7 @@ function SourceBubbles({ running }: { running: boolean }) {
   return <instancedMesh ref={mesh} args={[state.geometry, state.material, bubbleCount]} />;
 }
 
-function HeroScene({ primary, primaryView, running, onPainted }: Pick<Props, "primary" | "primaryView" | "running"> & {
+function HeroScene({ primaryView, introProgress, progress, running, onPainted }: Pick<Props, "primaryView" | "introProgress" | "progress" | "running"> & {
   onPainted: (index: number) => void;
 }) {
   const framing = useRef<Group>(null);
@@ -103,33 +105,26 @@ function HeroScene({ primary, primaryView, running, onPainted }: Pick<Props, "pr
     return () => resize.disconnect();
   }, [primaryView]);
   const group = useRef<Group>(null), actors = useRef<Group[]>([]);
-  const scroll = useRef<gsap.core.Timeline | null>(null);
-  const { invalidate, camera, gl } = useThree();
+  const { camera, gl } = useThree();
   const qa = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("motionQA");
   const fixedFloat = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("motionMeasure");
-  useGSAP(() => {
-    if (!primary.current || !group.current || actors.current.length !== 5) return;
-    resetFizziActors(group.current, actors.current);
-    scroll.current = gsap.timeline({ defaults: { duration: 2 }, onUpdate: invalidate,
-      scrollTrigger: { trigger: primary.current, start: () => "top top+=" + (parseFloat(getComputedStyle(primaryView.current!).top) || 0), end: "bottom bottom", scrub: 1.5, onUpdate: () => invalidate() } });
-    addFizziScrollTracks(scroll.current, group.current, actors.current);
-    // 用户确认首屏双桶，第二屏只保留一个主角：原始两桶轨迹不变，
-    // 在聚拢前退出；不再渲染原五产品阵列中的欧福占位。
-    [actors.current[0], actors.current[1]].forEach((actor) => {
-      actor.scale.setScalar(1);
-      scroll.current!.to(actor.scale, { x: 0, y: 0, z: 0, duration: .45 }, 1.25);
-    });
-    return () => { scroll.current = null; };
-  }, { dependencies: [primary, primaryView, invalidate], revertOnUpdate: true });
   useFrame(() => {
-    if (!qa || !group.current) return;
-    const node = primary.current;
-    if (node) node.dataset.motionProgress = (scroll.current?.progress() || 0).toFixed(5);
+    if (!running || !group.current) return;
+    const poses = wideOpening(introProgress.current, progress.current);
+    actors.current.forEach((actor, i) => {
+      const pose = poses[i];
+      actor.visible = pose.scale > 0;
+      actor.position.set(pose.x, pose.y, pose.z);
+      actor.rotation.set(pose.pitch, pose.yaw, pose.roll, "ZXY");
+      actor.scale.setScalar(pose.scale);
+    });
+    if (!qa) return;
+    const node = primaryView.current;
+    if (node) node.dataset.motionProgress = introProgress.current.toFixed(5);
     group.current.updateWorldMatrix(true, true);
     const position = new Vector3();
     const value = {
-      progress: scroll.current?.progress(), targetProgress: scroll.current?.scrollTrigger?.progress,
-      timelineDuration: scroll.current?.duration(),
+      progress: introProgress.current, targetProgress: introProgress.current, flightProgress: progress.current,
       group: { position: group.current.position.toArray(), rotation: group.current.rotation.toArray().slice(0, 3) },
       actors: actors.current.map((actor) => ({ position: actor.position.toArray(), rotation: actor.rotation.toArray().slice(0, 3), matrix: actor.matrixWorld.toArray() })),
       models: actors.current.map((actor) => { const model = actor.getObjectByName("on-whole-tub"); return model ? { matrix: model.matrixWorld.toArray(), worldPosition: model.getWorldPosition(position).toArray() } : null; }),
@@ -139,27 +134,28 @@ function HeroScene({ primary, primaryView, running, onPainted }: Pick<Props, "pr
     (window as Window & { __FIZZI_QA__?: typeof value }).__FIZZI_QA__ = value;
   });
   const product = (index: number) => <group name={`fizzi-actor-${index + 1}`} ref={(value) => { if (value) actors.current[index] = value; }}>
-    <SourceFloat running={running && !fixedFloat}>
-      {index !== 2 && index !== 4 && <group scale={.43} position-y={.0655 * .43}><OnChocolateTub onPainted={() => onPainted(index)} /></group>}
+    <SourceFloat running={running && !fixedFloat} introProgress={introProgress}>
+      <group position-y={.0655}><OnChocolateTub onPainted={() => onPainted(index)} /></group>
     </SourceFloat>
   </group>;
   return <>
     <group ref={framing}><group ref={group} name="fizzi-source-group">
-      {[0, 1, 2, 3, 4].map((index) => <group key={index}>{product(index)}</group>)}
+      {[0, 1].map((index) => <group key={index}>{product(index)}</group>)}
     </group></group>
-    <SourceBubbles running={running} />
+    <SourceBubbles running={running} progress={progress} />
+    <FlightClouds track={primaryView} progress={progress} running={running} />
     <OnStudioLighting resolution={128} />
   </>;
 }
 
 
-export default function FizziViews({ stacked, primary, primaryView, pair, solo, sky, skyView, running, onReady, onFailure }: Props) {
+export default function FizziViews({ stacked, primaryView, pair, solo, flight, introProgress, progress, running, onReady, onFailure }: Props) {
   const painted = useRef(new Set<number>());
   const report = useCallback((index: number) => {
     painted.current.add(index);
-    if (index === 3) onReady("solo");
-    else if (painted.current.has(0) && painted.current.has(1)) onReady("pair");
-  }, [onReady]);
+    if (index === 3 || (!stacked && index === 1)) onReady("solo");
+    if (painted.current.has(0) && painted.current.has(1)) onReady("pair");
+  }, [onReady, stacked]);
 
   return <Canvas camera={{ position: [0, 0, 5], fov: stacked ? 34 : 30 }} dpr={[1, 1.25]}
     frameloop={running ? "always" : "demand"}
@@ -167,16 +163,13 @@ export default function FizziViews({ stacked, primary, primaryView, pair, solo, 
     <StudioContextGuard onFailure={onFailure} />
     {stacked ? <>
       <View track={pair as RefObject<HTMLDivElement>} index={1}><Suspense fallback={null}>
-        <MobileOnStudio track={pair} pair running={running} onPainted={report} />
+        <MobileOnStudio track={pair} running={running} onPainted={report} />
       </Suspense></View>
-      <View track={solo as RefObject<HTMLDivElement>} index={2}><Suspense fallback={null}>
-        <MobileOnStudio track={solo} pair={false} running={running} onPainted={report} />
+      <View track={flight as RefObject<HTMLDivElement>} index={2}><Suspense fallback={null}>
+        <MobileFlight track={flight} slot={solo} progress={progress} running={running} onPainted={() => report(3)} />
       </Suspense></View>
     </> : <View track={primaryView as RefObject<HTMLDivElement>} index={1}><Suspense fallback={null}>
-      <HeroScene primary={primary} primaryView={primaryView} running={running} onPainted={report} />
+      <HeroScene primaryView={primaryView} introProgress={introProgress} progress={progress} running={running} onPainted={report} />
     </Suspense></View>}
-    <View track={skyView as RefObject<HTMLDivElement>} index={3}><Suspense fallback={null}>
-      <OnSkyDive section={sky} mobile={stacked} running={running} nativeScroll onPainted={() => onReady("sky")} />
-    </Suspense></View>
   </Canvas>;
 }

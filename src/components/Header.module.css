@@ -16,3 +16,65 @@
 .mobileOnMenu>a:last-child{display:grid!important;grid-template-columns:58px 1fr;align-items:center;color:#424245}
 .mobileOnMenu small{color:#8e8e93;font-size:9px;font-weight:700;letter-spacing:.04em}
 @media(max-width:1040px){.blackMembershipLink{margin:3px 0;padding:11px 12px!important;border-radius:10px!important}}
+
+@media (max-width: 1040px) {
+  :global(.mobile-nav) summary.menuTrigger {
+    width: 72px;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0;
+    background: transparent;
+    color: #102e4b;
+    font-size: 14px;
+    border-radius: 12px;
+  }
+  .menuTrigger span { display: grid; gap: 4px; }
+  .menuTrigger span::before, .menuTrigger span::after {
+    content: "";
+    width: 16px;
+    height: 2px;
+    border-radius: 2px;
+    background: currentColor;
+  }
+  details[open] summary.menuTrigger { background: #e6eff8; color: #0755aa; }
+  details[open] .menuTrigger span::before { transform: translateY(3px) rotate(45deg); }
+  details[open] .menuTrigger span::after { transform: translateY(-3px) rotate(-45deg); }
+  :global(.mobile-nav) nav.menuPanel {
+    top: calc(100% + 10px);
+    right: -10px;
+    width: min(310px, 100vw - 38px);
+    background: #fff;
+    border: 1px solid #dce5ef;
+    border-radius: 18px;
+    color: #102e4b;
+    padding: 10px;
+    box-shadow: 0 14px 44px #0e35551c;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 2px 6px;
+  }
+  .menuPanel .mobileOnMenu { grid-column: 1 / -1; }
+  .menuPanel .mobileOnMenu small { font-size: 11px; color: #42617a; }
+  :global(.mobile-nav) .menuPanel a {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 15px;
+    font-weight: 540;
+  }
+  .menuPanel .mobileOnMenu a:first-child { font-weight: 720; color: #0755aa; }
+  .menuPanel .blackMembershipLink { margin: 0; }
+  .menuPanel a:focus-visible, .menuTrigger:focus-visible { outline: 2px solid #0755aa; outline-offset: 1px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .menuTrigger span::before, .menuTrigger span::after { transition: transform 160ms ease-out; }
+  details[open] .menuPanel { animation: menuAppear .18s ease-out; }
+}
+@keyframes menuAppear {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}

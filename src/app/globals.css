@@ -211,3 +211,7 @@
 @media (max-width: 365px) {
   .support-form { margin-inline: -14px; padding-inline: 9px; }
 }
+
+/* Leave a clear line below the sticky navigation on direct catalog links. */
+#on-products .catalog-family-head h2[id] { scroll-margin-top: 92px; }
+#on-products .catalog-family + .catalog-family { padding-top: 76px; }

@@ -27,7 +27,7 @@ export function Header() {
       </div>
       {links.map(([label, href]) => <Link className={href === "/membership" ? styles.blackMembershipLink : undefined} href={href} key={href}>{label}</Link>)}
     </nav>
-    <MobileNavigation><summary>菜单</summary><nav>
+    <MobileNavigation><summary className={styles.menuTrigger}><span aria-hidden="true" />菜单</summary><nav className={styles.menuPanel} aria-label="移动主导航">
       <div className={styles.mobileOnMenu}><Link href="/on">ON 专区</Link><Link href="/compliance"><small>ON 专区内</small>合规与资质</Link></div>
       {links.map(([label, href]) => <Link className={href === "/membership" ? styles.blackMembershipLink : undefined} href={href} key={href}>{label}</Link>)}
     </nav></MobileNavigation>
