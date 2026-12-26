@@ -10,6 +10,7 @@ import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useLa
 import gsap from "gsap";
 import type { HomeItem, HomeLine } from "@/data/home-lines";
 import { galleryImage, gallerySource, forgetGalleryImage, allowLookahead } from "@/lib/gallery-images";
+import { watchGalleryHistory } from "@/lib/gallery-history";
 import { useStoryBridge } from "./useStoryBridge";
 import { BuyingGuide } from "./BuyingGuide";
 import styles from "./ProductStory.module.css";
@@ -63,6 +64,7 @@ type Gesture = { id: number; x: number; y: number };
 export function ProductStory({ lines, heading, versions, verify }: Props) {
   const choices = useMemo(() => lines.flatMap(line => line.items.map(item => ({ line, item }))), [lines]);
   const [current, setCurrent] = useState(0);
+  const committed = useRef(0);
   const [target, setTarget] = useState<Switch>({ index: 0, direction: 1 });
   const [decoded, setDecoded] = useState<Switch | null>(null);
   const turntable = useRef<HTMLDivElement>(null);
@@ -82,21 +84,15 @@ export function ProductStory({ lines, heading, versions, verify }: Props) {
   const stage = useStoryBridge(line.key === "bar");
 
   useEffect(() => {
-    const restore = () => {
-      const index = choices.findIndex(({ item }) => item.id === history.state?.spncHomeItem);
-      if (index >= 0) {
-        setCurrent(index);
-        setTarget({ index, direction: 1 });
-      }
-      setReady(true);
-    };
-    restore();
-    window.addEventListener("pageshow", restore);
-    window.addEventListener("popstate", restore);
-    return () => {
-      window.removeEventListener("pageshow", restore);
-      window.removeEventListener("popstate", restore);
-    };
+    const stop = watchGalleryHistory(choices, committed, index => {
+      committed.current = index;
+      setCurrent(index);
+      setTarget({ index, direction: 1 });
+      setDecoded(null);
+      setMessage("");
+    });
+    setReady(true);
+    return stop;
   }, [choices]);
 
   // Start the adjacent pair as the visitor approaches the cloud scene.
@@ -163,6 +159,7 @@ export function ProductStory({ lines, heading, versions, verify }: Props) {
     const node = turntable.current;
     if (!leaving || !node) return;
     const commitSelection = () => {
+      committed.current = target.index;
       setCurrent(target.index);
       setDecoded(null);
       try {
