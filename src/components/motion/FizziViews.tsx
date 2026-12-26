@@ -3,28 +3,36 @@
 /* View, Hero and bubble motion adapted from Prismic course-fizzi-next,
  * Apache-2.0, commit 84b5775. Modified 2026-10-02: real SPNC packaging,
  * existing header offset, motion controls, shared Canvas and diagnostics.
- * Original trajectory remains in lib/fizzi-hero-timeline.ts. The current
- * two-product opening keeps the centre clear for the heading and links.
+ * Modified 2026-12-26: reconnected the five source tracks to original ON
+ * photography, adapted the composition for small screens, and handed a
+ * single live model from the opening to SkyDive. See lib/fizzi-hero-timeline.ts.
  * No Fizzi brand images, models, fonts or HDR files are distributed.
  */
 import { ReactNode, RefObject, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { View } from "@react-three/drei";
-import { Group, InstancedMesh, MeshPhysicalMaterial, NoToneMapping, Object3D, SphereGeometry, Vector3 } from "three";
+import { Group, InstancedMesh, MathUtils, MeshPhysicalMaterial, NoToneMapping, Object3D, SphereGeometry, Vector3 } from "three";
 import gsap from "gsap";
 import { OnChocolateTub } from "./OnChocolateTub";
 import { OnStudioLighting } from "./OnStudioLighting";
-import { FlightClouds, MobileFlight, useSkyClock } from "./MobileFlight";
-import { wideOpening } from "@/lib/mobile-flight";
-import { MobileOnStudio } from "./MobileOnStudio";
+import { FlightClouds } from "./MobileFlight";
+import { storyFlightPose } from "@/lib/mobile-flight";
+import { createFizziFormation } from "@/lib/fizzi-hero-timeline";
+import { FormationPack, formationPacks } from "./FormationPacks";
+import { ShowcaseTub } from "./ShowcaseTubs";
 import { StudioContextGuard } from "./StudioContextGuard";
+import { StudioBoundary } from "../StudioBoundary";
 
 type Props = {
   primaryView: RefObject<HTMLDivElement | null>;
-  pair: RefObject<HTMLDivElement | null>; solo: RefObject<HTMLDivElement | null>; stacked: boolean;
-  flight: RefObject<HTMLDivElement | null>;
-  introProgress: RefObject<number>; progress: RefObject<number>;
-  running: boolean; onReady: (part: "pair" | "solo") => void; onFailure: () => void;
+  stacked: boolean;
+  showFormation: boolean;
+  introProgress: RefObject<number>;
+  choiceProgress: RefObject<number>;
+  progress: RefObject<number>;
+  running: boolean;
+  onReady: (part: "pair" | "solo") => void;
+  onFailure: () => void;
 };
 
 // Fade the opening float out before entering the scroll-driven cloud scene.
@@ -43,8 +51,8 @@ function SourceFloat({ running, introProgress, children }: Pick<Props, "running"
   return <group ref={group}>{children}</group>;
 }
 
-const bubbleCount = 68;
-function SourceBubbles({ running, progress }: Pick<Props, "running" | "progress">) {
+function SourceBubbles({ running, progress, stacked }: Pick<Props, "running" | "progress" | "stacked">) {
+  const bubbleCount = stacked ? 22 : 48;
   const mesh = useRef<InstancedMesh>(null);
   const state = useMemo(() => {
     const material = new MeshPhysicalMaterial({ color: "#89bdd8", roughness: .07, metalness: 0, envMapIntensity: 2,
@@ -63,16 +71,16 @@ function SourceBubbles({ running, progress }: Pick<Props, "running" | "progress"
     material.customProgramCacheKey = () => "spnc-sphere-thin-shell-v20";
     return { geometry: new SphereGeometry(.05, 14, 10), material,
       object: new Object3D(), speeds: Float32Array.from({ length: bubbleCount }, () => gsap.utils.random(.002, .01)) };
-  }, []);
+  }, [bubbleCount]);
   useEffect(() => {
     if (!mesh.current) return;
     for (let i = 0; i < bubbleCount; i++) {
-      state.object.position.set(gsap.utils.random(-4, 4), gsap.utils.random(-4, 4), gsap.utils.random(-4, 3.5));
+      state.object.position.set(gsap.utils.random(-2.6, 2.6), gsap.utils.random(-2.1, 2.1), gsap.utils.random(-3, 1.8));
       state.object.updateMatrix(); mesh.current.setMatrixAt(i, state.object.matrix);
     }
     mesh.current.instanceMatrix.needsUpdate = true;
     return () => { state.geometry.dispose(); state.material.dispose(); };
-  }, [state]);
+  }, [state, bubbleCount]);
   useFrame((_, delta) => {
     if (!running || !mesh.current) return;
     state.material.opacity = .52 * Math.max(0, 1 - 3.5 * progress.current);
@@ -81,7 +89,7 @@ function SourceBubbles({ running, progress }: Pick<Props, "running" | "progress"
     for (let i = 0; i < bubbleCount; i++) {
       mesh.current.getMatrixAt(i, state.object.matrix); state.object.position.setFromMatrixPosition(state.object.matrix);
       state.object.position.y += state.speeds[i] * Math.min(delta, .05) * 60;
-      if (state.object.position.y > 4) state.object.position.set(gsap.utils.random(-4, 4), -2, gsap.utils.random(-4, 3.5));
+      if (state.object.position.y > 4) state.object.position.set(gsap.utils.random(-2.6, 2.6), -2.1, gsap.utils.random(-3, 1.8));
       state.object.updateMatrix(); mesh.current.setMatrixAt(i, state.object.matrix);
     }
     mesh.current.instanceMatrix.needsUpdate = true;
@@ -89,88 +97,212 @@ function SourceBubbles({ running, progress }: Pick<Props, "running" | "progress"
   return <instancedMesh ref={mesh} args={[state.geometry, state.material, bubbleCount]} />;
 }
 
-function HeroScene({ primaryView, introProgress, progress, running, onPainted }: Pick<Props, "primaryView" | "introProgress" | "progress" | "running"> & {
-  onPainted: (index: number) => void;
-}) {
-  const framing = useRef<Group>(null);
-  const seconds = useSkyClock(progress, running);
+const { lerp, smoothstep } = MathUtils;
+// An unavailable side pack is omitted without unmounting the flight lead.
+const skipMissingPack = () => undefined;
+const desktopX = [.035, .156, -.029, .335, .334, .020];
+const portraitX = [-.235, -.016, -.265, .264, .267, -.269];
+const desktopY = [.015, .018, .168, .254, -.185, -.227];
+const portraitY = [-.056, .042, .247, .237, -.102, -.137];
+const packScales = [.85, 1.12, .87, .79, .79, .77];
+const arrivals = [
+  { from: .72, to: .985, x: -.76, y: .23 },
+  { from: .66, to: .97, x: .77, y: .53 },
+  { from: .76, to: .997, x: .78, y: -.15 },
+  { from: 1.04, to: 1.22, x: -.78, y: -.20 },
+];
+const departures = [
+  { from: .39, to: .76, x: .19, y: .88 },
+  { from: .48, to: .82, x: .45, y: .88 },
+  { from: .54, to: .83, x: .81, y: -.12 },
+  { from: .43, to: .739, x: -.80, y: -.16 },
+];
+
+type HeroSceneProps = Omit<Props, "onReady" | "onFailure"> & {
+  onPainted: (actor: number) => void;
+};
+
+function HeroScene({ primaryView, stacked, showFormation, introProgress, choiceProgress, progress, running, onPainted }: HeroSceneProps) {
+  const viewport = useRef({ width: 1, height: 1 });
   useEffect(() => {
     const stage = primaryView.current;
     if (!stage) return;
-    const fit = () => {
-      if (stage.offsetHeight) framing.current?.scale.setScalar(Math.min(1.35, stage.offsetWidth / stage.offsetHeight / 1.78));
+    const measure = () => {
+      viewport.current = { width: stage.clientWidth, height: stage.clientHeight };
     };
-    fit();
-    const resize = new ResizeObserver(fit);
+    measure();
+    const resize = new ResizeObserver(measure);
     resize.observe(stage);
     return () => resize.disconnect();
   }, [primaryView]);
-  const group = useRef<Group>(null), actors = useRef<Group[]>([]);
+
+  const group = useRef<Group>(null);
+  const actors = useRef<Group[]>([]);
+  const formation = useMemo(() => ({ group: new Group(), actors: Array.from({ length: 5 }, () => new Group()) }), []);
+  const timeline = useRef<ReturnType<typeof createFizziFormation> | null>(null);
+  useEffect(() => {
+    const motion = createFizziFormation(formation.group, formation.actors);
+    timeline.current = motion;
+    return () => { motion.kill(); timeline.current = null; };
+  }, [formation]);
+  const target = useMemo(() => new Vector3(), []);
+  const seconds = useRef(0);
   const { camera, gl } = useThree();
-  const qa = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("motionQA");
-  const fixedFloat = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("motionMeasure");
-  useFrame(() => {
-    if (!running || !group.current) return;
-    const poses = wideOpening(introProgress.current, progress.current, seconds.current, framing.current?.scale.x);
-    actors.current.forEach((actor, i) => {
-      const pose = poses[i];
-      actor.visible = pose.scale > 0;
-      actor.position.set(pose.x, pose.y, pose.z);
-      actor.rotation.set(pose.pitch, pose.yaw, pose.roll, "ZXY");
-      actor.scale.setScalar(pose.scale);
+  const params = typeof window !== "undefined" && new URLSearchParams(window.location.search);
+  const qa = Boolean(params && params.has("motionQA"));
+  const measureOnly = Boolean(params && params.has("motionMeasure"));
+
+  useFrame((_, delta) => {
+    if (!running || !group.current || !timeline.current) return;
+
+    const intro = introProgress.current;
+    const choice = choiceProgress.current;
+    const sky = progress.current;
+    const assemble = smoothstep(intro, .12, .98);
+    const release = smoothstep(choice, .35, 1);
+    const chapter = smoothstep(intro + choice, .1, 1.5);
+    const orbit = smoothstep(intro, .12, 1) * .51 + choice * .49;
+    timeline.current.progress(orbit, true);
+
+    const { width: pixelsWide, height: pixelsHigh } = viewport.current;
+    const height = 2 * camera.position.z * Math.tan(MathUtils.degToRad(stacked ? 17 : 15));
+    const width = height * pixelsWide / Math.max(1, pixelsHigh);
+    const openScale = stacked ? Math.min(width * .161, height * .121) : Math.min(width * .104, height * .158, .43);
+    const soloScale = stacked ? Math.min(width * .244, height * .168) : Math.min(width * .143, height * .200, .54);
+    const formationScale = stacked ? Math.min(width * .156, height * .113) : Math.min(width * .089, height * .145, .42);
+    const tabletDrop = stacked ? smoothstep(width / height, .66, .80) * .036 : 0;
+    const leftOrRight = stacked ? portraitX : desktopX;
+    const upperOrLower = stacked ? portraitY : desktopY;
+    const groupOrbit = formation.group.rotation.y;
+    if (sky <= .01) seconds.current = 0;
+    // The independent 1.7s clock pauses before the final label landing.
+    // Freezing it here keeps a held frame from jumping during the landing blend.
+    if (!measureOnly && sky >= .19 && sky < .81) seconds.current += Math.min(delta, .06);
+    const flight = storyFlightPose(sky, seconds.current);
+    const soloX = width * (stacked ? 0 : .171);
+    const soloY = height * (stacked ? -.065 : -.015);
+    const flyToCenter = smoothstep(sky, 0, .68);
+    const dip = Math.sin(sky * Math.PI);
+    const soloYaw = 2 * Math.PI;
+    const angle = groupOrbit * (1 - release) + soloYaw * release;
+    const poseBlend = Math.sin(Math.PI * chapter);
+
+    actors.current.forEach((actor, index) => {
+      const source = formation.actors[index < 5 ? index : 4];
+      target.copy(source.position).applyAxisAngle(camera.up, groupOrbit);
+      const openingX = (index === 0 ? -1 : 1) * width * (stacked ? .214 : .305);
+      const openingY = (stacked ? -.059 : .019) * height;
+      const x = leftOrRight[index] * width + target.x * poseBlend * width * .037;
+      const lowerTopRow = index === 2 || index === 3 ? tabletDrop : 0;
+      const y = (upperOrLower[index] - (stacked ? .10 : 0) - lowerTopRow) * height + target.y * poseBlend * height * .038;
+      const depth = index === 1 ? .18 : index === 4 ? .27 : -.13;
+      const z = (target.z * .34 + formation.group.position.x * .1) * poseBlend + depth;
+      const size = lerp(openScale, formationScale * packScales[index], assemble);
+      const roll = lerp(index === 0 ? -.44 : .44, source.rotation.z, assemble);
+      if (index === 1) {
+        actor.position.set(lerp(lerp(openingX, x, assemble), soloX, release) * (1 - flyToCenter) + width * flight.x * .84,
+          lerp(lerp(openingY, y, assemble), soloY, release) + height * (flight.y * -.95 + dip * .06 - flight.land * .026),
+          lerp(z * assemble, 0, release) + flight.z);
+        actor.rotation.set(flight.pitch * flyToCenter, angle + flight.yaw,
+          lerp(roll, .12, release) * (1 - flyToCenter) + flight.roll * flyToCenter, "ZXY");
+        actor.scale.setScalar(lerp(size, soloScale, release) * flight.scale);
+        actor.visible = true;
+        return;
+      }
+      if (index === 0) {
+        const leave = smoothstep(intro, .43, .91);
+        const arc = Math.sin(Math.PI * leave);
+        actor.position.set(lerp(lerp(openingX, x, assemble * .28), -.71 * width, leave),
+          lerp(openingY, y - height * .03, leave) + height * .095 * arc, z * assemble - leave * .78);
+        actor.rotation.set(.08 * arc, angle, roll - .42 * leave, "ZXY");
+        actor.scale.setScalar(size * (1 - leave * .16));
+        actor.visible = leave < 1;
+        return;
+      }
+
+      const arrival = arrivals[index - 2];
+      const departure = departures[index - 2];
+      // The source group's shape and depth still drive the centre of the
+      // formation. Each supporting pack has space to enter and clear it
+      // at a readable size, with separate paths around the lead.
+      const enter = smoothstep(intro + choice, arrival.from, arrival.to);
+      const out = smoothstep(choice, departure.from, departure.to);
+      const arc = Math.sin(Math.PI * enter) - Math.sin(Math.PI * out);
+      const fromX = index === 2 && !stacked ? .105 : arrival.x;
+      const fromY = index === 2 && !stacked ? .84 : arrival.y;
+      const toX = index === 2 && stacked ? -.79 : departure.x;
+      const toY = index === 2 && stacked ? .23 : departure.y;
+      const beat = Math.sin(choice * Math.PI * 2) * enter * (1 - out);
+      const xPath = lerp(lerp(width * fromX, x, enter), width * toX, out)
+        + width * .008 * beat * (index % 2 ? 1 : -1);
+      const yPath = lerp(lerp(height * fromY, y, enter), height * toY, out)
+        + height * .015 * beat * (index < 4 ? 1 : -1);
+      const faceCamera = Math.atan2(-xPath, camera.position.z - z);
+      const yaw = index === 4
+        ? soloYaw * smoothstep(enter, .01, .98) + faceCamera
+        : index === 3 ? faceCamera + .06 * arc
+        : Math.sin(groupOrbit + index * .75) * .30 * chapter;
+      actor.position.set(xPath, yPath + height * .055 * arc,
+        z - (1 - enter) * .72 - out * .82 + .17 * arc);
+      actor.rotation.set(Math.sin(orbit * Math.PI) * .10, yaw, roll + .18 * arc, "ZXY");
+      actor.scale.setScalar(size * (.83 + .17 * enter) * (1 - .16 * out));
+      actor.visible = enter > 0 && out < 1;
     });
+
     if (!qa) return;
     const node = primaryView.current;
-    if (node) node.dataset.motionProgress = introProgress.current.toFixed(5);
+    if (node) node.dataset.motionProgress = intro.toFixed(5);
     group.current.updateWorldMatrix(true, true);
     const position = new Vector3();
     const value = {
-      progress: introProgress.current, targetProgress: introProgress.current, flightProgress: progress.current,
+      progress: intro, targetProgress: intro, choiceProgress: choice, flightProgress: sky,
       group: { position: group.current.position.toArray(), rotation: group.current.rotation.toArray().slice(0, 3) },
-      actors: actors.current.map((actor) => ({ position: actor.position.toArray(), rotation: actor.rotation.toArray().slice(0, 3), matrix: actor.matrixWorld.toArray() })),
+      actors: actors.current.map((actor) => ({ position: actor.position.toArray(), rotation: actor.rotation.toArray().slice(0, 3),
+        matrix: actor.matrixWorld.toArray(), scale: actor.scale.x, visible: actor.visible, name: actor.name })),
       models: actors.current.map((actor) => { const model = actor.getObjectByName("on-whole-tub"); return model ? { matrix: model.matrixWorld.toArray(), worldPosition: model.getWorldPosition(position).toArray() } : null; }),
       camera: { position: camera.position.toArray(), projection: camera.projectionMatrix.toArray() },
       drawCalls: gl.info.render.calls,
     };
     (window as Window & { __FIZZI_QA__?: typeof value }).__FIZZI_QA__ = value;
   });
-  const product = (index: number) => <group name={`fizzi-actor-${index + 1}`} ref={(value) => { if (value) actors.current[index] = value; }}>
-    <SourceFloat running={running && !fixedFloat} introProgress={introProgress}>
-      <group position-y={.0655}><OnChocolateTub onPainted={() => onPainted(index)} /></group>
-    </SourceFloat>
-  </group>;
+
   return <>
-    <group ref={framing}><group ref={group} name="fizzi-source-group">
-      {[0, 1].map((index) => <group key={index}>{product(index)}</group>)}
-    </group></group>
-    <SourceBubbles running={running} progress={progress} />
-    <FlightClouds seconds={seconds} progress={progress} running={running} />
-    <OnStudioLighting resolution={128} />
+    <group ref={group} name="fizzi-source-group">
+      {[0, 1].map((index) => <group key={index} name={index === 1 ? "on-flight-lead" : "on-opening-companion"}
+        ref={(actor) => { if (actor) actors.current[index] = actor; }} visible={false}>
+        <SourceFloat running={running && !measureOnly} introProgress={introProgress}>
+          <group position-y={.0655}><OnChocolateTub motionSurface={stacked} onPainted={() => onPainted(index)} /></group>
+        </SourceFloat>
+      </group>)}
+      {showFormation && formationPacks.map((pack, index) => <group key={pack.name} name={pack.name}
+        ref={(actor) => { if (actor) actors.current[index + 2] = actor; }} visible={false}>
+        <StudioBoundary onFailure={skipMissingPack}>
+          <Suspense fallback={null}>
+            {"kind" in pack ? <ShowcaseTub kind={pack.kind} /> : <FormationPack pack={pack} />}
+          </Suspense>
+        </StudioBoundary>
+      </group>)}
+    </group>
+    <SourceBubbles running={running && !measureOnly} progress={choiceProgress} stacked={stacked} />
+    <FlightClouds seconds={seconds} progress={progress} mobile={stacked} running={running} ending />
+    <OnStudioLighting motion={stacked} resolution={128} />
   </>;
 }
 
-
-export default function FizziViews({ stacked, primaryView, pair, solo, flight, introProgress, progress, running, onReady, onFailure }: Props) {
+export default function FizziViews({ onReady, onFailure, ...props }: Props) {
   const painted = useRef(new Set<number>());
   const report = useCallback((index: number) => {
     painted.current.add(index);
-    if (index === 3 || (!stacked && index === 1)) onReady("solo");
+    if (index === 1) onReady("solo");
     if (painted.current.has(0) && painted.current.has(1)) onReady("pair");
-  }, [onReady, stacked]);
+  }, [onReady]);
 
-  return <Canvas camera={{ position: [0, 0, 5], fov: stacked ? 34 : 30 }} dpr={[1, 1.25]}
-    frameloop={running ? "always" : "demand"}
-    gl={{ antialias: true, alpha: true, toneMapping: NoToneMapping, powerPreference: stacked ? "low-power" : "default" }}>
+  return <Canvas camera={{ position: [0, 0, 5], fov: props.stacked ? 34 : 30 }} dpr={[1, 1.25]}
+    frameloop={props.running ? "always" : "demand"}
+    gl={{ antialias: true, alpha: true, toneMapping: NoToneMapping, powerPreference: props.stacked ? "low-power" : "default" }}>
     <StudioContextGuard onFailure={onFailure} />
-    {stacked ? <>
-      <View track={pair as RefObject<HTMLDivElement>} index={1}><Suspense fallback={null}>
-        <MobileOnStudio track={pair} running={running} onPainted={report} />
-      </Suspense></View>
-      <View track={flight as RefObject<HTMLDivElement>} index={2}><Suspense fallback={null}>
-        <MobileFlight track={flight} slot={solo} progress={progress} running={running} onPainted={() => report(3)} />
-      </Suspense></View>
-    </> : <View track={primaryView as RefObject<HTMLDivElement>} index={1}><Suspense fallback={null}>
-      <HeroScene primaryView={primaryView} introProgress={introProgress} progress={progress} running={running} onPainted={report} />
-    </Suspense></View>}
+    <View track={props.primaryView as RefObject<HTMLDivElement>} index={1}>
+      <Suspense fallback={null}><HeroScene {...props} onPainted={report} /></Suspense>
+    </View>
   </Canvas>;
 }

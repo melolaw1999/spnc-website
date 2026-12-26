@@ -1,123 +1,76 @@
 .home {
-  --home-sky-exit: #eff6fb;
-  --guide-ink: #102e4b;
+  color: #102e4b;
   --guide-blue: #0755aa;
   --guide-muted: #46627d;
   --guide-rule: #d8e3ec;
-  --guide-radius: clamp(20px, 2.4vw, 32px);
-  --guide-gap: clamp(12px, 1.6vw, 20px);
 }
 
-.guide {
-  padding-block: clamp(28px, 5vw, 76px);
-  background: linear-gradient(var(--home-sky-exit), #f6f8fa 50%, #fff);
-}
-.choices, .contact { display: grid; gap: var(--guide-gap); color: var(--guide-ink); }
-.choices { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
-.choices h2, .contact h2 { margin: 0; line-height: 1.2; font-weight: 750; scroll-margin-top: 108px; }
-.choices a, .contact a { scroll-margin-block: 88px 20px; }
-.choices a:focus-visible, .contact a:focus-visible { outline: 3px solid var(--guide-blue); outline-offset: 3px; }
-.arrow { display: block; flex: none; width: 1.16em; height: 1.16em; }
-
-.collection, .resources a {
-  border-radius: var(--guide-radius);
-  border: 1px solid rgb(16 46 75 / 6%);
-}
-.collection {
-  display: grid;
-  grid-template-rows: 1fr auto;
-  background: linear-gradient(110deg, #f6fbff, #fff 68%);
-}
-.product { display: grid; grid-template-columns: 43% minmax(0, 1fr); min-height: clamp(254px, 25vw, 328px); }
-.pack {
-  position: relative;
-  overflow: clip;
-  border-radius: var(--guide-radius);
-}
-/* The hero PNG includes transparent margins. Keep its intrinsic aspect ratio and full label. */
-.pack img {
-  position: absolute;
-  top: 0;
-  left: -32%;
-  width: 164%;
-  height: 100%;
-  max-width: none;
-  object-fit: contain;
+/* The floating header leaves a small gap along the top of the viewport.
+   Soften outgoing words and labels there while keeping the controls clear. */
+.home::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 74px;
+  z-index: 12;
   pointer-events: none;
+  background: linear-gradient(to bottom, rgb(247 249 250 / .39), transparent);
+  backdrop-filter: blur(12px);
+  mask-image: linear-gradient(to bottom, black 0 62%, transparent);
 }
-.copy { align-self: center; padding: 28px 18px 28px 0; }
-.brand { margin: 0 0 14px; color: var(--guide-muted); font-size: 12px; font-weight: 650; letter-spacing: .12em; }
-.copy h2 { font-size: clamp(29px, 3.2vw, 44px); text-wrap: balance; }
-.description { margin: 12px 0 0; color: var(--guide-muted); font-size: 16px; line-height: 1.5; }
-.explore {
+.home :is(button, a):focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+.versions {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: clamp(12px, 1.75vw, 29px);
+  margin-block: 10px;
+  font-size: clamp(14px, 1.16vw, 18px);
+  font-weight: 600;
+}
+.versions a { display: inline-flex; gap: .28em; align-items: center; min-height: 44px; }
+.versions a span { font-size: .88em; }
+
+/* BigText / CircleText — Prismic course-fizzi-next, Apache-2.0.
+   SPNC 2026-12-26. Responsive letter scale and rotating type on a new orbit. */
+.signature {
+  background: #0e2c49;
+  color: #f8fbff;
+  padding: clamp(60px, 8vw, 156px) 6vw clamp(40px, 6vw, 110px);
+  overflow: clip;
+}
+.endline { width: min(100%, 1200px); position: relative; margin: auto; }
+.endline h2 { margin: 0; font-weight: 870; font-size: min(18vw, 248px); line-height: 1.05; letter-spacing: -.08em; }
+.endline h2 span, .endline h2 strong { display: block; }
+.endline h2 strong { margin-top: .01em; font-size: 1.42em; color: #b8eaf3; font-weight: inherit; }
+.seal { position: absolute; color: #b8eaf3; width: 24%; top: 51%; right: 5%; transform: rotate(-13deg); }
+.ring { transform-origin: 100px 100px; }
+.signature nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 36px;
+  align-items: center;
+  width: min(100%, 1200px);
+  margin: clamp(30px, 5vw, 84px) auto 0;
+  padding-top: clamp(16px, 2vw, 30px);
+  border-top: 1px solid #ffffff52;
+}
+.signature a {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
-  margin-top: 26px;
-  min-height: 48px;
-  padding: 10px 20px;
-  border-radius: 999px;
-  background: var(--guide-blue);
-  color: #fff;
-  font-size: 15px;
+  gap: .9em;
+  min-height: 44px;
+  font-size: clamp(15px, 1.5vw, 21px);
   font-weight: 600;
 }
-.versions {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: center;
-  margin-inline: 5%;
-  padding-block: 10px;
-  border-top: 1px solid var(--guide-rule);
-}
-.versions a {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: clamp(8px, 1.6vw, 24px);
-  min-height: 56px;
-  color: var(--guide-blue);
-  font-size: 16px;
-  font-weight: 600;
-}
-.versions a + a::before { content: ""; position: absolute; left: 0; height: 1.3em; border-left: 1px solid var(--guide-rule); }
-
-.resources { display: grid; grid-template-rows: 1fr 1fr; gap: var(--guide-gap); }
-.resources a {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  grid-template-rows: 1fr auto auto;
-  align-items: start;
-  padding: clamp(20px, 2.2vw, 30px);
-}
-.compare { background: #edf3fa; }
-.verify { background: #edf5f4; }
-.symbol {
-  width: 36px;
-  height: 36px;
-  margin-bottom: 20px;
-  fill: none;
-  stroke: var(--guide-blue);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.verify .symbol { stroke: #286456; }
-.resources .arrow { align-self: start; color: var(--guide-ink); font-size: 19px; }
-.resources span, .resources small { grid-column: 1 / -1; }
-.resources span { font-size: clamp(20px, 2vw, 26px); font-weight: 700; line-height: 1.3; }
-.resources small, .email small { color: var(--guide-muted); font-size: 14px; line-height: 1.5; }
-.resources small { margin-top: 6px; }
-
 .contact {
+  display: grid;
+  gap: 20px;
   grid-template-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr));
   align-items: center;
-  border-top: 1px solid var(--guide-rule);
   padding-block: clamp(36px, 5vw, 68px);
 }
 .contactService { display: flex; align-items: center; gap: clamp(16px, 3vw, 36px); flex-wrap: wrap; }
-.contactService h2 { font-size: clamp(24px, 2.6vw, 34px); }
+.contactService h2 { margin: 0; font-size: clamp(24px, 2.6vw, 34px); font-weight: 700; line-height: 1.2; }
 .contactService a {
   width: auto;
   min-height: 46px;
@@ -131,66 +84,29 @@
 }
 .contactService svg { width: 21px; height: 21px; stroke: currentColor; }
 .email { display: grid; gap: 6px; padding: 8px 0 8px 12%; border-left: 1px solid var(--guide-rule); }
+.email small { color: var(--guide-muted); font-size: 14px; line-height: 1.5; }
 .email span { font-size: clamp(16px, 1.5vw, 20px); font-weight: 600; overflow-wrap: anywhere; }
 
 @media (max-width: 800px) {
-  .choices, .contact { grid-template-columns: minmax(0, 1fr); }
-  .product { grid-template-columns: 39% minmax(0, 1fr); min-height: clamp(174px, 52vw, 268px); }
-  .copy { padding: 22px 12px 22px 0; }
-  .brand { font-size: clamp(10px, 2vw, 12px); letter-spacing: .09em; margin-bottom: 8px; }
-  .copy h2 { font-size: clamp(20px, 6.1vw, 34px); }
-  .description { font-size: clamp(13px, 3.3vw, 15px); margin-top: 6px; }
-  .explore { gap: 7px; min-height: 44px; margin-top: 16px; padding-inline: clamp(10px, 6vw - 9px, 16px); font-size: 14px; }
-  .versions { margin-inline: 4%; padding-block: 5px; }
-  .versions a { font-size: 14px; min-height: 48px; gap: clamp(4px, 1.8vw, 12px); }
-  .versions .arrow { width: 1em; height: 1em; }
-  .resources { grid-template: 1fr / repeat(2, minmax(0, 1fr)); }
-  .resources a { padding: clamp(14px, 4.5vw, 26px) clamp(10px, 10vw - 22px, 26px); }
-  .resources span { font-size: clamp(18px, 4.6vw, 22px); }
-  .resources small { font-size: clamp(13px, 3.3vw, 14px); margin-top: 4px; text-wrap: balance; }
-  .resources .arrow { font-size: 16px; }
-  .symbol { width: 28px; height: 28px; margin-bottom: 18px; }
-  .contact { gap: 0; padding-block: 28px 36px; }
+  .contact { grid-template-columns: minmax(0, 1fr); gap: 0; padding-block: 28px 36px; }
   .contactService { justify-content: space-between; margin-bottom: 18px; }
-  .contactService a { min-height: 44px; font-size: 14px; padding-inline: 15px; }
-  .email { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; padding: 14px 0; border-left: none; }
+  .contactService a { min-height: 44px; padding-inline: 15px; }
+  .email { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 14px 0; border-left: none; }
   .email + .email { border-top: 1px solid var(--guide-rule); }
   .email small { font-size: clamp(13px, 3.3vw, 14px); }
+  .versions { justify-content: center; gap: 0 16px; }
+  .signature nav { justify-content: space-between; gap: 8px; }
+  .seal { width: 31%; top: 44%; right: 1%; }
+  .endline h2 { font-size: 21.5vw; }
 }
-
 @media (hover: hover) {
-  .explore:hover { background: #064689; }
-  .versions a:hover span, .resources a:hover span, .email:hover span { text-decoration: underline; text-underline-offset: .2em; }
+  .versions a:hover, .signature a:hover, .email:hover span { text-decoration: underline; text-underline-offset: .25em; }
   .contactService a:hover { background: #eff6fb; box-shadow: none; }
 }
-@media (prefers-reduced-motion: no-preference) and (hover: hover) {
-  .arrow { transition: transform 180ms ease-out; }
-  .choices a:hover .arrow { transform: translateX(3px); }
+@media (prefers-reduced-motion: no-preference) {
+  .ring { animation: orbit 21s linear infinite; }
 }
-
-/* Keep the server-rendered shopping links usable, even when the canvas never loads.
-   On capable devices, the package settles first and the two guides follow. */
-@supports (animation-timeline: view()) and (animation-range: entry 0% entry 75%) {
-  @media (prefers-reduced-motion: no-preference) {
-    .home [data-product-motion-hero][data-enhanced="true"] + .guide .pack img {
-      animation: settle linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 85%;
-    }
-    .home [data-product-motion-hero][data-enhanced="true"] + .guide :is(.copy, .compare, .verify) {
-      animation: arrive ease-out both;
-      animation-timeline: view();
-      animation-range: entry var(--start, 0%) entry 90%;
-    }
-    .compare { --start: 12%; }
-    .verify { --start: 26%; }
-  }
-}
-@keyframes settle {
-  from { transform: translate(5%, -2%) rotate(-11deg) scale(1.06); }
-  to { transform: none; }
-}
-@keyframes arrive {
-  from { transform: translateY(14px); opacity: .72; }
-  to { transform: none; opacity: 1; }
-}
+@keyframes orbit { to { transform: rotate(360deg); } }
+.licenses { margin-top: -16px; padding-bottom: 20px; font-size: 13px; color: var(--guide-muted); }
+.licenses summary { cursor: pointer; width: fit-content; padding-block: 12px; }
+.licenses a { display: inline-block; text-decoration: underline; text-underline-offset: 3px; margin-right: 18px; padding: 10px 0; }

@@ -2,9 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { TaobaoButton } from "@/components/TaobaoButton";
 import type { ProteinPageContent } from "@/features/official-protein/content";
+import { readProductVariant } from "@/lib/product-variant-link";
 
 type ImageAsset = { src: string; width: number; height: number };
 
@@ -53,6 +55,16 @@ export type OfficialProteinVariant = {
 
 const metricAmount = (value: string) => value.match(/[\d.]+\s*g/i)?.[0] ?? value;
 
+// Keep the search-parameter reader inside its own Suspense boundary. The
+// packaging, controls and page copy can still be statically generated.
+function VariantQuerySync({ onChange }: {
+  onChange: (query: Pick<URLSearchParams, "getAll"> | null) => void;
+}) {
+  const query = useSearchParams();
+  useLayoutEffect(() => onChange(query), [query, onChange]);
+  return null;
+}
+
 export function OfficialProteinShowcase({
   variants,
   content,
@@ -61,8 +73,9 @@ export function OfficialProteinShowcase({
   content: ProteinPageContent;
 }) {
   const defaultVariant = variants.find((item) => item.id === content.defaultVariantId) ?? variants[0];
-  const [selectedSize, setSelectedSize] = useState<OfficialProteinVariant["sizeGroup"]>(defaultVariant.sizeGroup);
-  const [selectedVariantId, setSelectedVariantId] = useState(defaultVariant.id);
+  const [selection, setSelection] = useState({ variant: defaultVariant, invalidLink: false });
+  const { variant: selectedVariant, invalidLink } = selection;
+  const selectedSize = selectedVariant.sizeGroup;
   const sizeOptions = useMemo(
     () => Array.from(new Map(variants.map((item) => [item.sizeGroup, item.sizeGroupLabel])).entries()),
     [variants],
@@ -72,17 +85,41 @@ export function OfficialProteinShowcase({
     () => variants.filter((item) => item.sizeGroup === selectedSize),
     [selectedSize, variants],
   );
-  const selectedVariant = variants.find((item) => item.id === selectedVariantId) ?? sizeVariants[0];
+
+  const applyVariantQuery = useCallback((query: Pick<URLSearchParams, "getAll"> | null) => {
+    const result = readProductVariant(query, variants);
+    setSelection({
+      variant: result.status === "found" ? result.variant : defaultVariant,
+      invalidLink: result.status === "invalid",
+    });
+  }, [defaultVariant, variants]);
+
+  const selectVariant = (variant: OfficialProteinVariant) => {
+    setSelection({ variant, invalidLink: false });
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("variant")) {
+      url.searchParams.set("variant", variant.id);
+      try {
+        window.history.replaceState(null, "", url);
+      } catch {
+        // Keep the selected product usable when the browser restricts history.
+      }
+    }
+  };
 
   const handleSizeChange = (size: OfficialProteinVariant["sizeGroup"]) => {
     const candidates = variants.filter((item) => item.sizeGroup === size);
-    const sameFlavor = candidates.find((item) => item.flavor === selectedVariant.flavor);
-    const nextVariant = sameFlavor ?? candidates[0];
-    setSelectedSize(size);
-    setSelectedVariantId(nextVariant.id);
+    const nextVariant = candidates.find((item) => item.flavor === selectedVariant.flavor) ?? candidates[0];
+    if (nextVariant) selectVariant(nextVariant);
+  };
+
+  const handleFlavorChange = (id: string) => {
+    const variant = sizeVariants.find((item) => item.id === id);
+    if (variant) selectVariant(variant);
   };
 
   return <>
+    <Suspense fallback={null}><VariantQuerySync onChange={applyVariantQuery} /></Suspense>
     <section className="gold-selector-hero" id={`${content.slug}-selector`}>
       <div className="container gold-selector-layout">
         <div className="gold-product-stage" aria-live="polite">
@@ -141,7 +178,7 @@ export function OfficialProteinShowcase({
                 aria-label={`${content.productNameZh}口味`}
                 data-testid={`${content.slug}-flavor-select`}
                 value={selectedVariant.id}
-                onChange={(event) => setSelectedVariantId(event.target.value)}
+                onChange={(event) => handleFlavorChange(event.target.value)}
               >
                 {sizeVariants.map((variant) => <option value={variant.id} key={variant.id}>
                   {variant.flavorZh} · {variant.sizeLabel}
@@ -152,8 +189,9 @@ export function OfficialProteinShowcase({
 
           <div className="gold-selection-summary" aria-live="polite">
             <div>
-              <span>当前选择</span>
+              <span>{invalidLink ? "默认展示" : "当前选择"}</span>
               <strong>{selectedVariant.sizeLabel} · {selectedVariant.flavorZh}</strong>
+              {invalidLink && <p>此链接未能定位到当前产品的规格和口味，请重新选择。</p>}
 
             </div>
           </div>

@@ -39,3 +39,14 @@ export function addFizziEntrance(timeline: gsap.core.Timeline, groups: Group[]) 
     .from(groups[1].position, { y: 5, x: 1 }, 0)
     .from(groups[1].rotation, { z: 3 }, 0);
 }
+
+// Modified 2026-12-26. The original transforms drive a separate formation
+// rig. The camera, actors and real packaging remain SPNC's. A second,
+// scroll-controlled blend lets the lead actor keep its identity in SkyDive.
+export function createFizziFormation(group: Group, actors: Group[]) {
+  resetFizziActors(group, actors);
+  return addFizziScrollTracks(gsap.timeline({
+    defaults: { duration: 2 },
+    paused: true,
+  }), group, actors);
+}

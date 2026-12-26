@@ -1,0 +1,14 @@
+.variantImage {
+  scroll-margin-top: 100px;
+}
+
+.variantImage:target {
+  border-radius: 12px;
+  outline: 2px solid #1762a0;
+  outline-offset: 4px;
+}
+
+.variantImage:target figcaption {
+  color: #103d64;
+  font-weight: 700;
+}

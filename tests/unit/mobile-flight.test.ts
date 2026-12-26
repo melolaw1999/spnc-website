@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { Euler, Vector3 } from "three";
-import { bankDistance, flightLayout, flightPose, wideOpening } from "@/lib/mobile-flight";
+import { bankDistance, flightLayout, flightPose, storyBankDistance, storyFlightPose, wideOpening } from "@/lib/mobile-flight";
+
+it("短穿云在任意滚动位置停留时不随旧时钟的三秒、九秒边界跳变", () => {
+  for (const bank of [0, 1]) for (const seconds of [3, 9, 15]) {
+    for (let step = 0; step <= 100; step++) {
+      const p = step / 100;
+      const before = storyBankDistance(p, seconds - .008, bank);
+      const after = storyBankDistance(p, seconds + .008, bank);
+      expect(Math.abs(after - before)).toBeLessThan(.03);
+    }
+  }
+  expect(storyBankDistance(.5, 3, 0)).toBeCloseTo(0);
+});
 
 describe("桌面首屏保留中央文案空间", () => {
   it("左桶沿外侧离场，右桶等标题滚过后再收拢，直至穿云都沿用它", () => {
@@ -21,6 +33,40 @@ describe("桌面首屏保留中央文案空间", () => {
     expect(wideOpening(1, 1)[1].x).toBeCloseTo(0);
     expect(wideOpening(1, .5)[1].z).toBeLessThan(0);
     expect(wideOpening(1, 0)).toEqual(wideOpening(1, -.1));
+  });
+});
+
+describe("首页穿云停留与正标落位", () => {
+  it("穿云中段仍按 1.7 秒转一圈，出云结束让标签正对镜头", () => {
+    for (const progress of [.2, .35, .58, .78]) {
+      const stopped = storyFlightPose(progress, .34);
+      const halfTurn = storyFlightPose(progress, 1.19);
+      expect(Math.cos(halfTurn.yaw - stopped.yaw)).toBeCloseTo(-1);
+      expect(stopped.z).toBeLessThan(0);
+    }
+    for (const seconds of [0, .72, 1.42, 3.52]) {
+      const landed = storyFlightPose(1, seconds);
+      expect(Math.cos(landed.yaw)).toBeCloseTo(1);
+      expect(landed.roll).toBe(0);
+      expect(landed.pitch).toBe(0);
+      expect(landed.land).toBe(1);
+    }
+  });
+
+  it("自转跨一圈和冻结后接着滑到落位时，显示角度没有跳帧", () => {
+    for (const progress of [.25, .5, .8]) {
+      const before = storyFlightPose(progress, .84999);
+      const after = storyFlightPose(progress, .85001);
+      expect(Math.cos(after.yaw - before.yaw)).toBeCloseTo(1, 6);
+    }
+    for (const seconds of [.849, .851, 1.35, 10]) {
+      let previous = storyFlightPose(.81, seconds);
+      for (let index = 82; index <= 100; index++) {
+        const pose = storyFlightPose(index / 100, seconds);
+        expect(Math.cos(pose.yaw - previous.yaw)).toBeGreaterThan(.96);
+        previous = pose;
+      }
+    }
   });
 });
 
