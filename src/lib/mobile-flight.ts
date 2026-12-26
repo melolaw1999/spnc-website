@@ -89,15 +89,25 @@ export function storyBankDistance(p: number, seconds: number, bank: number) {
 
 // Homepage chapter three enters from the formation and leaves the label
 // facing forward. The travelling barrel keeps one continuous transform.
+export const storySpinEnd = .78;
+
 export function storyFlightPose(p: number, seconds: number) {
   const land = ease((p - .81) / .19);
   const flight = flightPose(p);
-  const elapsedAngle = seconds * turn / 1.7;
-  const phase = Math.atan2(Math.sin(elapsedAngle), Math.cos(elapsedAngle));
-  const spin = phase * ease(p / .19) * (1 - land);
+  // Pick equivalent angles on either side of the free-spinning interval.
+  // Returning to the shortest angle at both ends can make the tub advance
+  // while the wheel moves back. Near the front the base curve already has
+  // enough rotation to absorb a small correction without an extra turn.
+  const phase = (seconds % 1.7) * turn / 1.7;
+  const entry = phase > turn - .32 ? phase - turn : phase;
+  const exit = phase > .16 ? phase - turn : phase;
+  const finish = ease((p - storySpinEnd) / .19);
+  const spin = p < .19 ? entry * ease(p / .19) : p > storySpinEnd ? exit * (1 - finish) : phase;
   return {
     ...flight,
-    yaw: flight.yaw + spin,
+    // Retain the landing and the full revolution, with a non-zero tangent
+    // where the formation hands the barrel to the first cloud.
+    yaw: turn * (.55 * p * (1 - p) ** 2 + ease(p)) + spin,
     pitch: flight.pitch * (1 - land),
     roll: flight.roll * (1 - land),
     z: -.42 * Math.sin(Math.PI * ease(p)),

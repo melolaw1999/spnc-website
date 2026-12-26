@@ -6,6 +6,7 @@
  * Modified 2026-12-26: reconnected the five source tracks to original ON
  * photography, adapted the composition for small screens, and handed a
  * single live model from the opening to SkyDive. See lib/fizzi-hero-timeline.ts.
+ * Further modified 2026-12-26 for frame-synchronous travel and depth.
  * No Fizzi brand images, models, fonts or HDR files are distributed.
  */
 import { ReactNode, RefObject, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
@@ -16,7 +17,8 @@ import gsap from "gsap";
 import { OnChocolateTub } from "./OnChocolateTub";
 import { OnStudioLighting } from "./OnStudioLighting";
 import { FlightClouds } from "./MobileFlight";
-import { storyFlightPose } from "@/lib/mobile-flight";
+import { storyDepth } from "@/lib/story-depth";
+import { storyFlightPose, storySpinEnd } from "@/lib/mobile-flight";
 import { createFizziFormation } from "@/lib/fizzi-hero-timeline";
 import { FormationPack } from "./FormationPacks";
 import { formationPacks } from "@/data/formation-packs";
@@ -26,6 +28,7 @@ import { StudioBoundary } from "../StudioBoundary";
 
 type Props = {
   primaryView: RefObject<HTMLDivElement | null>;
+  advance: RefObject<((seconds: number) => number) | null>;
   stacked: boolean;
   introProgress: RefObject<number>;
   choiceProgress: RefObject<number>;
@@ -122,7 +125,11 @@ type HeroSceneProps = Omit<Props, "onReady" | "onFailure"> & {
   onPainted: (actor: number) => void;
 };
 
-function HeroScene({ primaryView, stacked, introProgress, choiceProgress, progress, running, onPainted }: HeroSceneProps) {
+function HeroScene({ primaryView, advance, stacked, introProgress, choiceProgress, progress, running, onPainted }: HeroSceneProps) {
+  const targetIntro = useRef(0);
+  useFrame((_, delta) => {
+    if (running) targetIntro.current = advance.current?.(delta) ?? introProgress.current;
+  }, -1);
   const viewport = useRef({ width: 1, height: 1 });
   useEffect(() => {
     const stage = primaryView.current;
@@ -146,7 +153,7 @@ function HeroScene({ primaryView, stacked, introProgress, choiceProgress, progre
     return () => { motion.kill(); timeline.current = null; };
   }, [formation]);
   const target = useMemo(() => new Vector3(), []);
-  const seconds = useRef(0);
+  const seconds = useRef(0), held = useRef(0), lastSky = useRef(0);
   const { camera, gl } = useThree();
   const params = typeof window !== "undefined" && new URLSearchParams(window.location.search);
   const qa = Boolean(params && params.has("motionQA"));
@@ -167,6 +174,9 @@ function HeroScene({ primaryView, stacked, introProgress, choiceProgress, progre
     const { width: pixelsWide, height: pixelsHigh } = viewport.current;
     const height = 2 * camera.position.z * Math.tan(MathUtils.degToRad(stacked ? 17 : 15));
     const width = height * pixelsWide / Math.max(1, pixelsHigh);
+    const tight = stacked
+      ? Math.max(1 - smoothstep(pixelsHigh, 510, 710), .6 * smoothstep(width / height, .56, .78))
+      : 1 - smoothstep(width / height, 1.46, 1.77);
     const openScale = stacked ? Math.min(width * .161, height * .121) : Math.min(width * .104, height * .158, .43);
     const soloScale = stacked ? Math.min(width * .244, height * .168) : Math.min(width * .143, height * .200, .54);
     const formationScale = stacked ? Math.min(width * .156, height * .113) : Math.min(width * .089, height * .145, .42);
@@ -174,47 +184,61 @@ function HeroScene({ primaryView, stacked, introProgress, choiceProgress, progre
     const leftOrRight = stacked ? portraitX : desktopX;
     const upperOrLower = stacked ? portraitY : desktopY;
     const groupOrbit = formation.group.rotation.y;
-    if (sky <= .01) seconds.current = 0;
-    // The independent 1.7s clock pauses before the final label landing.
-    // Freezing it here keeps a held frame from jumping during the landing blend.
-    if (!measureOnly && sky >= .19 && sky < .81) seconds.current += Math.min(delta, .06);
+    if (sky === 0) seconds.current = 0;
+    // The independent 1.7s spin resumes only on a held cloud scene. Keep
+    // its phase frozen during a reverse gesture and the final label landing.
+    held.current = Math.abs(lastSky.current - sky) > .000025 ? 0 : held.current + Math.min(delta, .06);
+    lastSky.current = sky;
+    if (!measureOnly && sky >= .19 && sky < storySpinEnd) {
+      seconds.current += Math.min(delta, .06) * smoothstep(held.current, .035, .24);
+    }
     const flight = storyFlightPose(sky, seconds.current);
     const soloX = width * (stacked ? 0 : .171);
-    const soloY = height * (stacked ? -.065 : -.015);
     const flyToCenter = smoothstep(sky, 0, .68);
+    const soloY = height * (stacked ? -.065 + .055 * tight * (1 - flyToCenter) : -.015);
     const dip = Math.sin(sky * Math.PI);
+    // Leave a clear line between the tilted lid and the last word. The
+    // landing pose stays unchanged once the tub is upright.
+    const settleDrop = stacked ? 0 : .047 * Math.sin(Math.PI * smoothstep(sky, .65, 1));
     const soloYaw = 2 * Math.PI;
-    const angle = groupOrbit * (1 - release) + soloYaw * release;
+    const depthPose = storyDepth(intro, choice, stacked, tight);
     const poseBlend = Math.sin(Math.PI * chapter);
 
     actors.current.forEach((actor, index) => {
       const source = formation.actors[index < 5 ? index : 4];
       target.copy(source.position).applyAxisAngle(camera.up, groupOrbit);
       const openingX = (index === 0 ? -1 : 1) * width * (stacked ? .214 : .305);
-      const openingY = (stacked ? -.059 : .019) * height;
+      const openingY = (stacked ? -.059 + .045 * tight : .019) * height;
       const x = leftOrRight[index] * width + target.x * poseBlend * width * .037;
       const lowerTopRow = index === 2 || index === 3 ? tabletDrop : 0;
-      const y = (upperOrLower[index] - (stacked ? .10 : 0) - lowerTopRow) * height + target.y * poseBlend * height * .038;
+      const lift = stacked ? tight * (index >= 4 ? .065 : index === 1 ? .032 : 0) : 0;
+      const y = (upperOrLower[index] - (stacked ? .10 : 0) + lift - lowerTopRow) * height + target.y * poseBlend * height * .038;
       const depth = index === 1 ? .18 : index === 4 ? .27 : -.13;
       const z = (target.z * .34 + formation.group.position.x * .1) * poseBlend + depth;
       const size = lerp(openScale, formationScale * packScales[index], assemble);
       const roll = lerp(index === 0 ? -.44 : .44, source.rotation.z, assemble);
       if (index === 1) {
-        actor.position.set(lerp(lerp(openingX, x, assemble), soloX, release) * (1 - flyToCenter) + width * flight.x * .84,
-          lerp(lerp(openingY, y, assemble), soloY, release) + height * (flight.y * -.95 + dip * .06 - flight.land * .026),
-          lerp(z * assemble, 0, release) + flight.z);
-        actor.rotation.set(flight.pitch * flyToCenter, angle + flight.yaw,
-          lerp(roll, .12, release) * (1 - flyToCenter) + flight.roll * flyToCenter, "ZXY");
+        // Move in real camera depth. Reproject the centre to keep the lid
+        // inside the frame and leave the shopping buttons clear as it grows.
+        const pathZ = lerp(z * assemble, 0, release) + flight.z;
+        const frame = 1 - depthPose.nearZ / (camera.position.z - pathZ);
+        const pathX = lerp(lerp(openingX, x, assemble), soloX, release) * (1 - flyToCenter) + width * flight.x * .84;
+        const pathY = lerp(lerp(openingY, y, assemble), soloY, release) + height * (flight.y * -.95 + dip * .06 - flight.land * .026 - settleDrop);
+        actor.position.set((pathX + width * depthPose.nearX) * frame,
+          (pathY + height * depthPose.nearY) * frame, pathZ + depthPose.nearZ);
+        actor.rotation.set(depthPose.pitch + flight.pitch * flyToCenter, depthPose.yaw + flight.yaw,
+          lerp(roll, .12, release) * (1 - flyToCenter) + flight.roll * flyToCenter + depthPose.bank, "ZXY");
         actor.scale.setScalar(lerp(size, soloScale, release) * flight.scale);
         actor.visible = true;
         return;
       }
       if (index === 0) {
-        const leave = smoothstep(intro, .43, .91);
+        const leave = smoothstep(intro, .43, stacked ? .91 : .745);
         const arc = Math.sin(Math.PI * leave);
-        actor.position.set(lerp(lerp(openingX, x, assemble * .28), -.71 * width, leave),
-          lerp(openingY, y - height * .03, leave) + height * .095 * arc, z * assemble - leave * .78);
-        actor.rotation.set(.08 * arc, angle, roll - .42 * leave, "ZXY");
+        actor.position.set(lerp(lerp(openingX, x, assemble * .28), (stacked ? -.84 : -.89) * width, leave) + width * depthPose.farX,
+          lerp(openingY, y - height * .03, leave) + height * (.095 * arc + depthPose.farY),
+          z * assemble - leave * .78 + depthPose.farZ);
+        actor.rotation.set(.08 * arc, depthPose.farYaw, roll - .42 * leave + depthPose.farBank, "ZXY");
         actor.scale.setScalar(size * (1 - leave * .16));
         actor.visible = leave < 1;
         return;
@@ -229,9 +253,11 @@ function HeroScene({ primaryView, stacked, introProgress, choiceProgress, progre
       const out = smoothstep(choice, departure.from, departure.to);
       const arc = Math.sin(Math.PI * enter) - Math.sin(Math.PI * out);
       const fromX = index === 2 && !stacked ? .105 : arrival.x;
-      const fromY = index === 2 && !stacked ? .84 : arrival.y;
-      const toX = index === 2 && stacked ? -.79 : departure.x;
-      const toY = index === 2 && stacked ? .23 : departure.y;
+      const fromY = index === 2 && !stacked ? .84 : index === 3 && stacked ? .11 : arrival.y;
+      // The small pack enters and leaves below the desktop shopping link.
+      const skirt = index === 5 && !stacked ? .265 * (Math.sin(Math.PI * enter) + Math.sin(Math.PI * out)) : 0;
+      const toX = index === 2 && stacked ? -.79 : index === 3 && stacked ? .79 : departure.x;
+      const toY = index < 4 && stacked ? .23 : departure.y;
       const beat = Math.sin(choice * Math.PI * 2) * enter * (1 - out);
       const xPath = lerp(lerp(width * fromX, x, enter), width * toX, out)
         + width * .008 * beat * (index % 2 ? 1 : -1);
@@ -242,7 +268,7 @@ function HeroScene({ primaryView, stacked, introProgress, choiceProgress, progre
         ? soloYaw * smoothstep(enter, .01, .98) + faceCamera
         : index === 3 ? faceCamera + .06 * arc
         : Math.sin(groupOrbit + index * .75) * .30 * chapter;
-      actor.position.set(xPath, yPath + height * .055 * arc,
+      actor.position.set(xPath, yPath + height * (.055 * arc - skirt),
         z - (1 - enter) * .72 - out * .82 + .17 * arc);
       actor.rotation.set(Math.sin(orbit * Math.PI) * .10, yaw, roll + .18 * arc, "ZXY");
       actor.scale.setScalar(size * (.83 + .17 * enter) * (1 - .16 * out));
@@ -255,7 +281,7 @@ function HeroScene({ primaryView, stacked, introProgress, choiceProgress, progre
     group.current.updateWorldMatrix(true, true);
     const position = new Vector3();
     const value = {
-      progress: intro, targetProgress: intro, choiceProgress: choice, flightProgress: sky,
+      progress: intro, targetProgress: targetIntro.current, choiceProgress: choice, flightProgress: sky,
       group: { position: group.current.position.toArray(), rotation: group.current.rotation.toArray().slice(0, 3) },
       actors: actors.current.map((actor) => ({ position: actor.position.toArray(), rotation: actor.rotation.toArray().slice(0, 3),
         matrix: actor.matrixWorld.toArray(), scale: actor.scale.x, visible: actor.visible, name: actor.name })),

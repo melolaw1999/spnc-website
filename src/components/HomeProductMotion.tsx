@@ -2,7 +2,7 @@
 
 /* Desktop choreography adapted from Prismic course-fizzi-next. See
  * licenses/fizzi-NOTICE.txt. Modified 2026-12-26 to align Chinese title groups,
- * shared product motion and color across three chapters. */
+ * shared product motion, depth and scroll timing across three chapters. */
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
@@ -10,6 +10,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { preload } from "react-dom";
 import { formationPacks } from "@/data/formation-packs";
 import { onChocolateLabel } from "@/data/on-chocolate-label";
+import { StoryTravel } from "@/lib/story-travel";
 import { storyFlightPose } from "@/lib/mobile-flight";
 import { StudioBoundary } from "./StudioBoundary";
 import { TaobaoButton } from "./TaobaoButton";
@@ -35,6 +36,7 @@ export function HomeProductMotion() {
   const primaryView = useRef<HTMLDivElement>(null);
   const opening = useRef<HTMLElement>(null), choice = useRef<HTMLElement>(null), sky = useRef<HTMLElement>(null);
   const introProgress = useRef(0), choiceProgress = useRef(0), progress = useRef(0);
+  const advance = useRef<((seconds: number) => number) | null>(null);
   const [layout, setLayout] = useState<Layout>(null);
   const [painted, setPainted] = useState(initialFrames), [failed, setFailed] = useState(false);
   const [visible, setVisible] = useState(true), [foreground, setForeground] = useState(true);
@@ -98,30 +100,35 @@ export function HomeProductMotion() {
     const node = root.current, intro = opening.current, select = choice.current;
     const flight = sky.current, view = primaryView.current;
     if (!node || !intro || !select || !flight || !view || !layout) return;
-    let header = 0, openingSpan = 1, choiceSpan = 1, flightSpan = 1;
-    let previous = "", frame = 0, landingSpan = 1;
-    const sync = () => {
-      frame = 0;
-      const distance = header - intro.getBoundingClientRect().top;
+    const linked = enhanced && visible && foreground;
+    const travel = new StoryTravel();
+    const direct = window.matchMedia("(pointer: coarse)");
+    const previous = new Map<string, string>();
+    let openingSpan = 1, choiceSpan = 1, flightSpan = 1, landingSpan = 1;
+    let clearOpening = false, origin = 0, previousDistance = NaN, previousScroll = NaN;
+    const draw = (distance: number, actual: number) => {
+      if (distance === previousDistance && actual === previousScroll) return;
+      previousDistance = distance;
+      previousScroll = actual;
       const start = introProgress.current = clamp(distance / openingSpan);
       const middle = choiceProgress.current = clamp((distance - openingSpan) / choiceSpan);
       const dive = progress.current = clamp((distance - openingSpan - choiceSpan) / flightSpan);
       const afterFlight = clamp((distance - openingSpan - choiceSpan - flightSpan) / landingSpan);
-      const key = [start, middle, dive, afterFlight].map((number) => number.toFixed(4)).join("/");
-      if (key === previous) return;
-      previous = key;
+      // The opening title sits in document flow. Counter the native displacement
+      // once, so its parallax follows the same frame as the near and far tubs.
+      const lag = start < .64 ? actual - distance : 0;
       const lead = storyFlightPose(dive, 0);
       const words = start + middle;
       const fade = 1 - ease((middle - .68) / .29);
-      const clearOpening = layout === "stacked" || (layout === "poster" && view.clientWidth <= view.clientHeight);
-      const openingAction = 1 - ease(clearOpening ? (start - .035) / .118 : (start - .26) / .22);
+      const openingAction = 1 - ease(clearOpening ? (start - .015) / .097 : (start - .21) / .15);
       const values = {
         "--steel": ease((start - .22) / .74),
         "--ice": ease((middle - .66 + dive * 1.65) / .75),
         "--word-one": ease((words - .58) / .35) * fade,
         "--word-two": ease((words - .73) / .25) * fade,
-        "--copy-exit": 1 - ease((start - .27) / .33),
-        "--copy-travel": start * openingSpan * (clearOpening ? .85 : .46),
+        "--copy-exit": 1 - ease((start - .26) / .247),
+        "--copy-scale": clearOpening ? 1 : 1 - .105 * ease(start / .19) - .13 * ease((start - .21) / .26),
+        "--copy-travel": start * openingSpan * (clearOpening ? .85 : .36) + lag,
         "--action-exit": openingAction,
         "--word-a": ease(dive / .12) * (1 - ease((dive - .23) / .135)),
         "--word-a-travel": ease(dive / .45),
@@ -129,7 +136,7 @@ export function HomeProductMotion() {
         "--word-b-travel": ease((dive - .15) / .63),
         "--word-c": ease((dive - .61) / .20),
         "--word-c-travel": ease((dive - .57) / .35),
-        "--cart-enter": ease((dive - .71) / .23) * (1 - ease((afterFlight - .64) / .21)),
+        "--cart-enter": ease((dive - .935) / .05) * (1 - ease((afterFlight - .64) / .21)),
         "--pair-opacity": 1 - ease((start - .14) / .72),
         "--poster-roll": lead.roll,
         "--poster-zoom": lead.scale,
@@ -143,48 +150,90 @@ export function HomeProductMotion() {
         "--pre-appear": ease((start - .40) / .15) * (1 - ease((start - .60) / .15)),
         "--pre-travel": ease((start - .35) / .43),
       };
-      Object.entries(values).forEach(([name, value]) => node.style.setProperty(name, value.toFixed(4)));
-      flight.dataset.skyProgress = dive.toFixed(4);
-      select.dataset.formationProgress = middle.toFixed(4);
-      node.dataset.openVisible = String(openingAction > .06);
-      node.dataset.choiceVisible = String(values["--word-two"] > .1);
-      node.dataset.exitVisible = String(dive >= .75 && afterFlight < .85);
+      for (const [name, value] of Object.entries(values)) {
+        const text = value.toFixed(4);
+        if (previous.get(name) === text) continue;
+        previous.set(name, text);
+        node.style.setProperty(name, text);
+      }
+      const skyText = dive.toFixed(4), choiceText = middle.toFixed(4);
+      if (flight.dataset.skyProgress !== skyText) flight.dataset.skyProgress = skyText;
+      if (select.dataset.formationProgress !== choiceText) select.dataset.formationProgress = choiceText;
+      const open = String(openingAction > .06), show = String(values["--word-two"] > .1);
+      const exit = String(dive >= .94 && afterFlight < .85);
+      if (node.dataset.openVisible !== open) node.dataset.openVisible = open;
+      if (node.dataset.choiceVisible !== show) node.dataset.choiceVisible = show;
+      if (node.dataset.exitVisible !== exit) node.dataset.exitVisible = exit;
     };
-    const schedule = () => { if (!frame) frame = requestAnimationFrame(sync); };
+    const read = () => Math.max(0, Math.min(openingSpan + choiceSpan + flightSpan + landingSpan, window.scrollY - origin));
+    const sync = () => {
+      const actual = read();
+      travel.reset(actual);
+      draw(actual, actual);
+    };
+    let restoreFrame = false;
     const measure = () => {
-      header = parseFloat(getComputedStyle(select).scrollMarginTop) || 0;
-      openingSpan = Math.max(1, intro.offsetHeight);
-      choiceSpan = Math.max(1, select.offsetHeight);
-      landingSpan = Math.max(1, view.offsetHeight);
-      flightSpan = Math.max(1, flight.offsetHeight - landingSpan);
-      previous = "";
-      if (frame) cancelAnimationFrame(frame);
+      const header = parseFloat(getComputedStyle(select).scrollMarginTop) || 0;
+      const offset = window.scrollY + intro.getBoundingClientRect().top - header;
+      const start = Math.max(1, intro.offsetHeight), middle = Math.max(1, select.offsetHeight);
+      const land = Math.max(1, view.offsetHeight), fly = Math.max(1, flight.offsetHeight - land);
+      const clear = layout === "stacked" || (layout === "poster" && view.clientWidth <= view.clientHeight);
+      // Mobile browser chrome can dispatch resize without changing any svh
+      // dimensions. Do not finish a gesture merely because it was measured.
+      if (Math.abs(origin - offset) < .5 && openingSpan === start && choiceSpan === middle &&
+        landingSpan === land && flightSpan === fly && clearOpening === clear) return;
+      origin = offset;
+      openingSpan = start;
+      choiceSpan = middle;
+      landingSpan = land;
+      flightSpan = fly;
+      clearOpening = clear;
+      previousDistance = NaN;
+      sync();
+    };
+    const restore = () => {
+      measure();
+      restoreFrame = true;
       sync();
     };
     measure();
+    // Read once just before R3F positions the actors. A second RAF scheduled
+    // by a scroll event can otherwise run one paint behind the WebGL clock.
+    if (linked) {
+      advance.current = (seconds) => {
+        const actual = read();
+        if (restoreFrame) {
+          restoreFrame = false;
+          travel.reset(actual);
+        }
+        const stamp = document.timeline?.currentTime;
+        const paintMs = typeof stamp === "number" ? stamp : undefined;
+        draw(travel.advance(actual, seconds, openingSpan, direct.matches, paintMs), actual);
+        return clamp(actual / openingSpan);
+      };
+    } else {
+      window.addEventListener("scroll", sync, { passive: true });
+    }
     const resize = new ResizeObserver(measure);
     resize.observe(node);
     resize.observe(view);
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("pageshow", measure);
+    window.addEventListener("pageshow", restore);
     window.addEventListener("resize", measure);
-    window.visualViewport?.addEventListener("resize", schedule);
     return () => {
-      if (frame) cancelAnimationFrame(frame);
+      advance.current = null;
       resize.disconnect();
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("pageshow", measure);
+      window.removeEventListener("scroll", sync);
+      window.removeEventListener("pageshow", restore);
       window.removeEventListener("resize", measure);
-      window.visualViewport?.removeEventListener("resize", schedule);
     };
-  }, [layout]);
+  }, [layout, enhanced, visible, foreground]);
 
   return <div ref={root} className={styles.story} data-product-motion-hero="" data-primary-brand="on"
     data-loading={failed ? "failed" : enhanced ? "ready" : active ? "loading" : "static"}
     data-travel={layout !== null} data-enhanced={enhanced} data-loaded={enhanced}>
     {active && <div className={styles.canvas} aria-hidden="true">
       <StudioBoundary onFailure={onFailure}>
-        <Views key={layout} primaryView={primaryView} introProgress={introProgress} choiceProgress={choiceProgress}
+        <Views key={layout} primaryView={primaryView} advance={advance} introProgress={introProgress} choiceProgress={choiceProgress}
           progress={progress} stacked={layout === "stacked"}
           running={visible && foreground} onReady={onReady} onFailure={onFailure} />
       </StudioBoundary>

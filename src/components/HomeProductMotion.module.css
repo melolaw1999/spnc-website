@@ -204,7 +204,7 @@
 .story[data-travel="true"] .pair { opacity: var(--pair-opacity, 1); }
 .story[data-travel="true"] .centerCopy h1 {
   opacity: var(--copy-exit, 1);
-  transform: translateY(calc(1px * var(--copy-travel, 0)));
+  transform: translateY(calc(1px * var(--copy-travel, 0))) scale(var(--copy-scale, 1));
 }
 .story[data-travel="true"] .intro :is(.actions, .down) { opacity: var(--action-exit, 1); }
 .story[data-travel="true"] .centerCopy .actions { translate: 0 calc(1px * var(--copy-travel, 0)); }
@@ -258,7 +258,7 @@
 }
 .story[data-travel="true"] .skyPlacement > span {
   display: block;
-  top: 5.5%;
+  top: 3.5%;
   color: #145878;
   opacity: var(--word-c, 0);
   transform: translateY(calc((1 - var(--word-c-travel, 0)) * 39%));
@@ -373,7 +373,12 @@
     text-align: center;
   }
   .centerCopy, .sideCopy { display: contents; }
-  .story[data-travel="true"] .centerCopy .actions { translate: none; }
+  /* Keep the heading in the upper reading area while the tubs assemble.
+     The actual section and its anchor stay in their document positions. */
+  .story[data-travel="true"] .rail {
+    top: calc(var(--frame) * -.44);
+    height: calc(var(--frame) * (var(--sky-run) + 1.44));
+  }
   .centerCopy h1, .sideCopy h2, .actions { position: relative; z-index: 3; grid-row: 1; }
   .centerCopy h1 { font-size: clamp(38px, min(13.4vw, 8.3svh), 98px); line-height: 1.06; }
   .centerCopy h1 small { font-size: clamp(16px, 2.3svh, 26px); margin-bottom: clamp(8px, 1.8svh, 20px); }
@@ -406,8 +411,13 @@
     transform: translate(calc((.5 - var(--word-x, 0)) * 34vw), calc((var(--word-x, 0) - .5) * -18svh))
       scale(calc(.8 + var(--word-x, 0) * .2));
   }
-  .story[data-travel="true"] .sky h2 span:nth-child(1) { margin-left: -9vw; }
-  .story[data-travel="true"] .sky h2 span:nth-child(2) { top: 29%; }
+  .story[data-travel="true"] .sky h2 span:nth-child(1) {
+    top: 10%;
+    margin-left: -9vw;
+    transform: translate(calc((.5 - var(--word-x, 0)) * 34vw), calc((var(--word-x, 0) - .5) * -10svh))
+      scale(calc(.8 + var(--word-x, 0) * .2));
+  }
+  .story[data-travel="true"] .sky h2 span:nth-child(2) { top: 26%; }
   .story[data-travel="true"] .skyPlacement > span { top: 12%; }
   .skyActions { inset: auto auto 4.5% 50%; translate: -50% 0; flex-direction: row; gap: 16px; }
   .cameos span:first-child {
@@ -426,6 +436,10 @@
   .centerCopy h1 small { font-size: 15px; margin-bottom: 7px; }
   .sideCopy h2 { font-size: clamp(32px, min(10.5vw, 7.1svh), 51px); }
   .actions :global(.btn) { min-height: 45px; }
+}
+@media (orientation: portrait) and (min-aspect-ratio: 11/20) {
+  .story[data-travel="true"] .sky h2 span:nth-child(1) { top: 5.5%; }
+  .story[data-travel="true"] .sky h2 span:nth-child(2) { top: 19%; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   .story { --frame: max(226px, calc(100svh - var(--nav))); }
