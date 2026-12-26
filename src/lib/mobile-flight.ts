@@ -1,31 +1,41 @@
-// Both the HTML poster and the WebGL model follow the same scroll position.
-// No accumulated deltas: a reverse swipe, anchor jump or restored page is exact.
+// One actor from the selection panel to SkyDive. Scroll sets the absolute
+// flight path. A separate clock keeps the reveal alive after the swipe ends.
 function ease(value: number) {
   const t = Math.max(0, Math.min(1, value || 0));
   return t * t * (3 - 2 * t);
 }
 
-export function flightPose(p: number) {
-  const t = ease(p);
-  const arc = 4 * t * (1 - t);
+const turn = 2 * Math.PI;
+export const skyStart = .70;
+
+export function flightPose(p: number, seconds = 0) {
+  const fly = ease((p - .06) / .87);
+  const tuck = Math.sin(Math.PI * fly);
+  const dive = -Math.sin(turn * fly);
+  const settle = ease((p - .48) / (skyStart - .48));
+  // Bring the elapsed angle back by the shortest route on a reverse swipe.
+  const spin = seconds * turn / 1.7;
+  const phase = Math.atan2(Math.sin(spin), Math.cos(spin));
+  const sway = seconds * turn / 3.4;
   return {
-    // Offsets are fractions of the product slot, with screen Y pointing down.
-    x: .11 * arc * (2 * t - 1),
-    y: -.03 * arc,
-    scale: 1 - .11 * arc,
-    // Radians in model space. Roll is counterclockwise when facing the label.
-    roll: .18 + .17 * t + .15 * arc,
-    yaw: -.38 * arc,
-    pitch: .05 + .08 * arc,
+    x: .063 * dive,
+    y: .063 * dive - .023 * settle * Math.sin(seconds * .75),
+    scale: 1 - .26 * tuck,
+    roll: .18 + .32 * fly + .14 * tuck + .055 * settle * Math.sin(sway),
+    yaw: turn * fly + phase * settle,
+    pitch: .05 + .17 * tuck + .14 * settle * Math.sin(sway),
   };
 }
 
-// Keep the wide hero's centre line free until the headline has passed.
-// The right-hand product stays on screen through all three chapters.
-export function wideOpening(intro: number, flight: number) {
+// Preserve the opening's clear headline. The same right-hand actor banks
+// inward, flies behind the first cloud and comes forward under “突破”.
+export function wideOpening(intro: number, flight: number, seconds = 0, framing = 1) {
   const depart = ease(intro / .50);
   const settle = ease((intro - .34) / .66);
-  const pose = flightPose(flight);
+  const center = ease((flight - .12) / .56);
+  const through = Math.sin(Math.PI * center);
+  const pose = flightPose(flight, seconds);
+  const fit = Math.max(.6, framing);
   return [
     {
       x: -1.5 - .66 * depart, y: .74 * depart, z: -.75 * depart,
@@ -33,20 +43,19 @@ export function wideOpening(intro: number, flight: number) {
       scale: .39 * (1 - depart),
     },
     {
-      x: 1.5 - .49 * settle + pose.x * 1.8,
-      y: -.12 * settle - pose.y * 2, z: .45 * settle,
+      x: (1.5 - .49 * settle) * (1 - center) + pose.x * 2,
+      y: -.12 * settle * (1 - center) + (.22 * through - .13 * center - pose.y * 2) / fit,
+      z: .45 * settle * (1 - center) - .55 * through,
       pitch: pose.pitch * settle,
       yaw: .33 * Math.sin(Math.PI * ease(intro)) + pose.yaw,
       roll: .44 - .26 * settle + pose.roll - .18,
-      scale: (.39 + .045 * settle) * pose.scale,
+      scale: ((.39 + .045 * settle) * (1 - center) + .428 * center / fit) * pose.scale,
     },
   ];
 }
 
 type Box = Pick<DOMRect, "left" | "top" | "width" | "height">;
 
-// The camera frames the entire sticky chapter. Keep the earlier single-tub
-// framing inside its measured grid cell, clear of the title and CTA.
 export function flightLayout(frame: Box, slot: Box, worldHeight: number) {
   const unit = worldHeight / frame.height;
   const width = slot.width * unit, height = slot.height * unit;
@@ -58,18 +67,13 @@ export function flightLayout(frame: Box, slot: Box, worldHeight: number) {
   };
 }
 
-// The far banks drift slowly. The nearer pair climbs faster and parts to
-// either side. Only one thin wisp crosses in front, low across the base.
-export function flightClouds(p: number) {
-  const t = ease(p);
-  const bank = ease((p - .04) / .3) * ease((.98 - p) / .31);
-  const pass = ease((p - .18) / .65);
-  return [
-    { x: -.29 - .16 * t, y: .29 - .68 * t, z: -2.2, width: 1.48, height: 1.04, roll: -.12, opacity: .86 * bank },
-    { x: .49 - .19 * t, y: .19 - .71 * t, z: -1.8, width: 1.38, height: .96, roll: .13, opacity: .9 * bank },
-    { x: -.26 - .32 * t, y: .75 - 1.26 * t, z: -1.3, width: 1.6, height: 1.09, roll: -.24, opacity: .95 * bank },
-    { x: .24 + .31 * t, y: .84 - 1.28 * t, z: -1.1, width: 1.68, height: 1.15, roll: .21, opacity: .92 * bank },
-    { x: .65 - 1.3 * pass, y: .61 - .58 * pass, z: 1.1, width: 1.16, height: .75, roll: .18,
-      opacity: .22 * (4 * pass * (1 - pass)) ** 2 },
-  ];
+// Two staggered 75° banks from the original SkyDive. The front cloud crosses
+// the label at mid-swipe. Both banks keep travelling at the final anchor.
+// Wrap only outside the camera frustum, never when a cloud covers the tub.
+export function bankDistance(p: number, seconds: number, bank: number) {
+  const drift = seconds * 5;
+  const offset = drift - 30 * Math.round(drift / 30);
+  const shift = 11 * (.5 - ease(p)) - offset * ease((p - .55) / (skyStart - .55));
+  const along = shift + bank * 15;
+  return along - 30 * Math.round(along / 30);
 }

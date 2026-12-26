@@ -8,31 +8,17 @@
  */
 import { RefObject, useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Cloud, Clouds, useTexture } from "@react-three/drei";
-import type { CloudProps } from "@react-three/drei";
-import { CanvasTexture, Group, MeshBasicMaterial, SRGBColorSpace, Vector3 } from "three";
+import { useTexture } from "@react-three/drei";
+import { CanvasTexture, Group, MeshBasicMaterial, SRGBColorSpace } from "three";
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { OnChocolateTub } from "./OnChocolateTub";
 import { OnStudioLighting } from "./OnStudioLighting";
 import { createCloudDensityTexture } from "@/lib/cloud-density";
+import { SkyBanks, xy } from "./SkyBanks";
 
 gsap.registerPlugin(useGSAP, ScrollTrigger);
-const angle = 75 * Math.PI / 180;
-const xy = (distance: number) => ({ x: distance * Math.cos(angle), y: -distance * Math.sin(angle) });
-
-// 自制软云密度图，仅用于云体粒子。原品牌标签图片不做任何改动。
-const cloudDistribution: NonNullable<CloudProps["distribute"]> = (_, index) => {
-  if (index === 18) return { point: new Vector3(.22, 0, .15), volume: .42 };
-  const row = Math.floor(index / 2), side = index % 2 ? 1 : -1;
-  return { point: new Vector3(side * (.22 + .025 * (row % 3)), (-10 + row * 2.5) / 10, -1.1 + .18 * (row % 3)), volume: .65 };
-};
-const mobileCloudDistribution: NonNullable<CloudProps["distribute"]> = (_, index) => {
-  if (index === 8) return { point: new Vector3(.14,0,.15), volume: .42 };
-  const row = Math.floor(index/2), side = index%2 ? 1 : -1;
-  return { point: new Vector3(side*.14,(-9+row*6)/10,-1.1+.18*(row%3)), volume:.65 };
-};
 
 function ChineseWord() {
   const material = useMemo(() => {
@@ -111,13 +97,7 @@ export function OnSkyDive({ section, running, mobile = false, nativeScroll = fal
   });
   return <>
     <group rotation-z={.5}><group ref={can}><group ref={float}><group scale={mobile ? .38 : .5} position-y={.0655 * (mobile ? .38 : .5)}><OnChocolateTub motionSurface onPainted={onPainted} /></group></group></group></group>
-    <Clouds ref={clouds} texture={texture} material={MeshBasicMaterial} limit={mobile ? 20 : 40} visible={!lightStudy} frustumCulled={false}>
-      {[cloud1, cloud2].map((ref, i) => <group ref={ref} key={i}>
-        <Cloud seed={12 + i * 18} bounds={[10, 10, 2]} segments={mobile ? 9 : 19} distribute={mobile ? mobileCloudDistribution : cloudDistribution} growth={0} opacity={.78} fade={2} />
-        {/* 每组只有一团前景云：穿过后留出清晰展示窗口，不给整桶常驻蒙雾。 */}
-        <Cloud seed={52+i} segments={1} position={[0,0,1.4]} volume={4.7} growth={0} opacity={.56} fade={2} />
-      </group>)}
-    </Clouds>
+    <SkyBanks clouds={clouds} cloud1={cloud1} cloud2={cloud2} texture={texture} mobile={mobile} visible={!lightStudy} />
     <group ref={word} visible={!lightStudy && !nativeScroll}>{!nativeScroll && <group scale={mobile ? .43 : 1}><ChineseWord /></group>}</group>
     <OnStudioLighting motion resolution={mobile || nativeScroll ? 128 : 256} />
   </>;

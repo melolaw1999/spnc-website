@@ -97,11 +97,14 @@ export function HomeProductMotion() {
       if (last === p) return;
       last = p;
       const exit = ease((p - .26) / .13);
-      const enter = ease((p - .39) / .135);
+      const enter = ease((p - .44) / .20);
       const pose = flightPose(p);
       const style = node.style;
       style.setProperty("--copy-out", String(exit));
       style.setProperty("--copy-in", String(enter));
+      style.setProperty("--center", String(ease((p - .12) / .56)));
+      style.setProperty("--lower", String(ease(p / .35)));
+      style.setProperty("--dock", String(ease((p - .34) / .38)));
       style.setProperty("--pitch-x", pose.x * 100 + "%");
       style.setProperty("--pitch-y", pose.y * 100 + "%");
       style.setProperty("--roll", -pose.roll + "rad");

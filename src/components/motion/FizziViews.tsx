@@ -14,7 +14,7 @@ import { Group, InstancedMesh, MeshPhysicalMaterial, NoToneMapping, Object3D, Sp
 import gsap from "gsap";
 import { OnChocolateTub } from "./OnChocolateTub";
 import { OnStudioLighting } from "./OnStudioLighting";
-import { FlightClouds, MobileFlight } from "./MobileFlight";
+import { FlightClouds, MobileFlight, useSkyClock } from "./MobileFlight";
 import { wideOpening } from "@/lib/mobile-flight";
 import { MobileOnStudio } from "./MobileOnStudio";
 import { StudioContextGuard } from "./StudioContextGuard";
@@ -93,6 +93,7 @@ function HeroScene({ primaryView, introProgress, progress, running, onPainted }:
   onPainted: (index: number) => void;
 }) {
   const framing = useRef<Group>(null);
+  const seconds = useSkyClock(progress, running);
   useEffect(() => {
     const stage = primaryView.current;
     if (!stage) return;
@@ -110,7 +111,7 @@ function HeroScene({ primaryView, introProgress, progress, running, onPainted }:
   const fixedFloat = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("motionMeasure");
   useFrame(() => {
     if (!running || !group.current) return;
-    const poses = wideOpening(introProgress.current, progress.current);
+    const poses = wideOpening(introProgress.current, progress.current, seconds.current, framing.current?.scale.x);
     actors.current.forEach((actor, i) => {
       const pose = poses[i];
       actor.visible = pose.scale > 0;
@@ -143,7 +144,7 @@ function HeroScene({ primaryView, introProgress, progress, running, onPainted }:
       {[0, 1].map((index) => <group key={index}>{product(index)}</group>)}
     </group></group>
     <SourceBubbles running={running} progress={progress} />
-    <FlightClouds track={primaryView} progress={progress} running={running} />
+    <FlightClouds seconds={seconds} progress={progress} running={running} />
     <OnStudioLighting resolution={128} />
   </>;
 }

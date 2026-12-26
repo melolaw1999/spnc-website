@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Euler, Vector3 } from "three";
-import { flightClouds, flightLayout, flightPose, wideOpening } from "@/lib/mobile-flight";
+import { bankDistance, flightLayout, flightPose, wideOpening } from "@/lib/mobile-flight";
 
 describe("桌面首屏保留中央文案空间", () => {
   it("左桶沿外侧离场，右桶等标题滚过后再收拢，直至穿云都沿用它", () => {
@@ -15,9 +15,11 @@ describe("桌面首屏保留中央文案空间", () => {
       if (t >= .5) expect(left.scale).toBe(0);
       const flight = wideOpening(1, t);
       expect(flight[0].scale).toBe(0);
-      expect(flight[1].scale).toBeGreaterThan(.38);
-      expect(flight[1].x).toBeGreaterThan(.9);
+      expect(flight[1].scale).toBeGreaterThan(.3);
+      if (t >= .7) expect(Math.abs(flight[1].x)).toBeLessThan(.14);
     }
+    expect(wideOpening(1, 1)[1].x).toBeCloseTo(0);
+    expect(wideOpening(1, .5)[1].z).toBeLessThan(0);
     expect(wideOpening(1, 0)).toEqual(wideOpening(1, -.1));
   });
 });
@@ -30,19 +32,20 @@ describe("手机选购与穿云共用一个镜头", () => {
     for (const i of [0, 100]) {
       expect(samples[i].x).toBeCloseTo(0);
       expect(samples[i].y).toBeCloseTo(0);
-      expect(samples[i].yaw).toBeCloseTo(0);
+      expect(samples[i].yaw).toBeCloseTo(i === 100 ? 2 * Math.PI : 0);
       expect(samples[i].scale).toBe(1);
     }
     expect(samples[0].roll).toBeCloseTo(.18);
-    expect(samples[100].roll).toBeCloseTo(.35);
-    expect(samples[50].scale).toBeLessThan(1);
+    expect(samples[100].roll).toBeCloseTo(.5);
+    expect(samples[50].scale).toBeLessThan(.76);
+    expect(Math.cos(samples[50].yaw)).toBeLessThan(-.95);
     for (let i = 100; i > 0; i--) {
       const pose = flightPose(i / 100);
       expect(pose).toEqual(samples[i]);
-      expect(pose.scale).toBeGreaterThan(.85);
-      expect(Math.abs(pose.yaw)).toBeLessThan(Math.PI / 6);
+      expect(pose.scale).toBeGreaterThan(.73);
+      expect(pose.yaw).toBeGreaterThanOrEqual(samples[i - 1].yaw);
       for (const key of ["x", "y", "roll", "pitch", "yaw", "scale"] as const) {
-        expect(Math.abs(pose[key] - samples[i - 1][key])).toBeLessThan(.014);
+        expect(Math.abs(pose[key] - samples[i - 1][key])).toBeLessThan(key === "yaw" ? .11 : .025);
       }
     }
   });
@@ -79,17 +82,25 @@ describe("手机选购与穿云共用一个镜头", () => {
     expect(margin).toBeGreaterThan(8);
   });
 
-  it("两侧云层向上掠过，只有一层淡云穿过桶底，首尾散开", () => {
-    for (const p of [0, 1]) expect(flightClouds(p).every((cloud) => !cloud.opacity)).toBe(true);
-    const early = flightClouds(.28), late = flightClouds(.72);
-    const banks = flightClouds(.5);
-    expect(banks.every((cloud, i) => early[i].y > cloud.y && cloud.y > late[i].y)).toBe(true);
-    expect(banks.some((cloud) => cloud.z < 0 && cloud.x < 0)).toBe(true);
-    expect(banks.some((cloud) => cloud.z < 0 && cloud.x > 0)).toBe(true);
-    const front = banks.filter((cloud) => cloud.z > 0);
-    expect(front).toHaveLength(1);
-    expect(front[0].opacity).toBeGreaterThan(.1);
-    expect(front[0].opacity).toBeLessThan(.24);
-    expect(front[0].y).toBeGreaterThan(.25);
+  it("前景云在中段从下向上横过包装，停在第三屏仍持续穿云", () => {
+    expect(bankDistance(.3, 0, 0)).toBeGreaterThan(2);
+    expect(bankDistance(.5, 0, 0)).toBeCloseTo(0);
+    expect(bankDistance(.7, 0, 0)).toBeLessThan(-2);
+    expect(bankDistance(1, 1.9, 1)).toBeCloseTo(0);
+    expect(bankDistance(1, 4.9, 0)).toBeCloseTo(0);
+    expect(bankDistance(1, 6, 0)).toBeCloseTo(bankDistance(1, 0, 0));
+  });
+
+  it("停留时按旧版周期整圈自转，正反滑动过渡无瞬间翻转", () => {
+    for (const t of [0, .3, .85, 1.69, 2.4, 3.4, 15]) {
+      const start = flightPose(1, t);
+      expect(Math.cos(flightPose(1, t + .85).yaw - start.yaw)).toBeCloseTo(-1);
+      expect(Math.cos(flightPose(1, t + 1.7).yaw - start.yaw)).toBeCloseTo(1);
+      expect(flightPose(0, t).yaw).toBeCloseTo(0);
+      for (let i = 1; i <= 100; i++) {
+        const delta = flightPose(i / 100, t).yaw - flightPose((i - 1) / 100, t).yaw;
+        expect(Math.abs(delta)).toBeLessThan(.35);
+      }
+    }
   });
 });
