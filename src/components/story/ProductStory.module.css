@@ -302,6 +302,10 @@
   :is(.turn, .preview)[data-line="bar"] .pack { width: 66vw; }
   .guide[data-line="bar"] .pack { width: min(75vw, 50svh); }
   .guide { --rail: clamp(195px, min(83vw, 43svh), 435px); }
+  .flow[data-bridge="flying"] .guide[data-motion="true"] article:first-of-type > div:last-child {
+    z-index: 2;
+    translate: 0 calc(-1 * var(--read-ahead, 0px));
+  }
   .guide[data-motion="true"] .rail::before {
     content: "";
     position: absolute;

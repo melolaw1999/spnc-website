@@ -9,6 +9,7 @@ import Link from "next/link";
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import type { HomeItem, HomeLine } from "@/data/home-lines";
+import { galleryImage, forgetGalleryImage, allowLookahead } from "@/lib/gallery-images";
 import { useStoryBridge } from "./useStoryBridge";
 import { BuyingGuide } from "./BuyingGuide";
 import styles from "./ProductStory.module.css";
@@ -65,6 +66,7 @@ export function ProductStory({ lines, heading, versions, verify }: Props) {
   const [target, setTarget] = useState<Switch>({ index: 0, direction: 1 });
   const [decoded, setDecoded] = useState<Switch | null>(null);
   const turntable = useRef<HTMLDivElement>(null);
+  const nextFace = useRef<HTMLImageElement>(null);
   const [message, setMessage] = useState("");
   const [ready, setReady] = useState(false);
   const gesture = useRef<Gesture | null>(null);
@@ -94,22 +96,46 @@ export function ProductStory({ lines, heading, versions, verify }: Props) {
     };
   }, [choices]);
 
+  // Start the adjacent pair as the visitor approaches the cloud scene.
+  // A slow or metered connection downloads only the chosen photograph.
+  useEffect(() => {
+    const root = stage.current;
+    if (!root || !ready || !window.IntersectionObserver) return;
+    const device = navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string }; deviceMemory?: number };
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting || document.hidden || !allowLookahead(device.connection, device.deviceMemory)) return;
+      const direction = target.direction;
+      const targetIndex = target.index;
+      // Low-priority speculative fetches never change the selected pack.
+      for (const offset of [direction, -direction]) {
+        const { item: neighbour } = choices[wrap(targetIndex + offset, choices.length)];
+        if (neighbour.id !== item.id) galleryImage(neighbour.src, "low");
+      }
+    }, { rootMargin: "0px 0px 1800px 0px" });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [stage, choices, target, ready, item.id]);
+
   // Keep the previous photo, title and link together until the new image is ready.
   // A quick reversal invalidates the old callback, including its pending midpoint.
   useEffect(() => {
     if (!moving) return;
     setMessage("");
     const next = choices[target.index].item;
+    // Wait for the actual incoming DOM face. A detached prefetch completing
+    // alone does not guarantee that WebKit has drawn a newly mounted image.
+    const image = nextFace.current;
+    if (!image) return;
     let live = true;
-    const image = new window.Image();
+    const prepared = galleryImage(next.src, "high");
     const fail = () => {
       if (!live) return;
       live = false;
+      forgetGalleryImage(next.src, prepared);
       setTarget({ index: current, direction: target.direction });
       setMessage("这张包装图暂时无法加载，请重试或进入 ON 商品专区。");
     };
     const timeout = window.setTimeout(fail, 8000);
-    image.src = next.src;
     image.decode().then(() => {
       if (!live) return;
       window.clearTimeout(timeout);
@@ -201,12 +227,14 @@ export function ProductStory({ lines, heading, versions, verify }: Props) {
           <div className={styles.turn} key={item.id} data-line={line.key} data-variant={item.id} data-white={item.white}>
             <Image className={styles.pack} src={item.src} width={item.width} height={item.height}
               alt={`${line.name} ${item.size} ${item.flavor}正面`} draggable={false} unoptimized
+              crossOrigin="anonymous" loading="eager" priority={current === 0} fetchPriority="high"
               onError={() => setMessage("包装图加载失败，可在商品详情中查看。")} />
           </div>
-          {leaving && <div className={styles.preview} aria-hidden="true" data-line={incoming.line.key}
+          {/* Preserve this exact node when the preview becomes the selected face. */}
+          {moving && <div className={styles.preview} key={incoming.item.id} aria-hidden="true" data-line={incoming.line.key}
             data-variant={incoming.item.id} data-white={incoming.item.white}>
-            <Image className={styles.pack} src={incoming.item.src} width={incoming.item.width} height={incoming.item.height}
-              alt="" draggable={false} unoptimized loading="eager" />
+            <Image ref={nextFace} className={styles.pack} src={incoming.item.src} width={incoming.item.width} height={incoming.item.height}
+              alt="" draggable={false} unoptimized crossOrigin="anonymous" loading="eager" fetchPriority="high" />
           </div>}
         </div>
         <button className={styles.back} disabled={!ready} type="button" aria-label="上一款" onClick={() => step(-1)}><Arrow previous /></button>

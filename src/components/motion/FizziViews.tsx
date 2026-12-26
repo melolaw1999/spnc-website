@@ -18,7 +18,8 @@ import { OnStudioLighting } from "./OnStudioLighting";
 import { FlightClouds } from "./MobileFlight";
 import { storyFlightPose } from "@/lib/mobile-flight";
 import { createFizziFormation } from "@/lib/fizzi-hero-timeline";
-import { FormationPack, formationPacks } from "./FormationPacks";
+import { FormationPack } from "./FormationPacks";
+import { formationPacks } from "@/data/formation-packs";
 import { ShowcaseTub } from "./ShowcaseTubs";
 import { StudioContextGuard } from "./StudioContextGuard";
 import { StudioBoundary } from "../StudioBoundary";
@@ -26,7 +27,6 @@ import { StudioBoundary } from "../StudioBoundary";
 type Props = {
   primaryView: RefObject<HTMLDivElement | null>;
   stacked: boolean;
-  showFormation: boolean;
   introProgress: RefObject<number>;
   choiceProgress: RefObject<number>;
   progress: RefObject<number>;
@@ -122,7 +122,7 @@ type HeroSceneProps = Omit<Props, "onReady" | "onFailure"> & {
   onPainted: (actor: number) => void;
 };
 
-function HeroScene({ primaryView, stacked, showFormation, introProgress, choiceProgress, progress, running, onPainted }: HeroSceneProps) {
+function HeroScene({ primaryView, stacked, introProgress, choiceProgress, progress, running, onPainted }: HeroSceneProps) {
   const viewport = useRef({ width: 1, height: 1 });
   useEffect(() => {
     const stage = primaryView.current;
@@ -274,11 +274,11 @@ function HeroScene({ primaryView, stacked, showFormation, introProgress, choiceP
           <group position-y={.0655}><OnChocolateTub motionSurface={stacked} onPainted={() => onPainted(index)} /></group>
         </SourceFloat>
       </group>)}
-      {showFormation && formationPacks.map((pack, index) => <group key={pack.name} name={pack.name}
+      {formationPacks.map((pack, index) => <group key={pack.name} name={pack.name}
         ref={(actor) => { if (actor) actors.current[index + 2] = actor; }} visible={false}>
         <StudioBoundary onFailure={skipMissingPack}>
           <Suspense fallback={null}>
-            {"kind" in pack ? <ShowcaseTub kind={pack.kind} /> : <FormationPack pack={pack} />}
+            {"kind" in pack ? <ShowcaseTub kind={pack.kind} texture={pack.texture} /> : <FormationPack pack={pack} />}
           </Suspense>
         </StudioBoundary>
       </group>)}

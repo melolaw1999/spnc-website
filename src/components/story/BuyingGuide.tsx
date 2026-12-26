@@ -66,7 +66,7 @@ export function BuyingGuide({ moving, line, item, versions, verify }: Props) {
   }, []);
 
   const photo = <Image className={styles.pack} src={item.src} alt="" width={item.width} height={item.height}
-    draggable={false} unoptimized />;
+    draggable={false} unoptimized crossOrigin="anonymous" loading="eager" />;
   const hint = {
     whey: "同一口味有不同规格。对照包装上的净含量，再核对口味名。",
     isolate: "大桶的净含量随口味变化。醇享巧克力是 5.2 磅，浓郁香草是 5.02 磅。",

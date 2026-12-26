@@ -33,7 +33,7 @@ export function useStoryBridge(isBar: boolean) {
     const motion = window.matchMedia("(prefers-reduced-motion: no-preference) and (min-height: 511px)");
     const stacked = window.matchMedia("(max-width: 800px)");
     let last = NaN, header = 0, height = 0, dy = 0, ratio = 1, width = 0;
-    let lane = 0, gap = 0, passScale = 1, titleScale = 1, lift = 0;
+    let lane = 0, gap = 0, passScale = 1, titleScale = 1, lift = 0, railHeight = 0;
 
     const move = () => {
       if (!height) return;
@@ -62,6 +62,10 @@ export function useStoryBridge(isBar: boolean) {
       detail.style.translate = `${-gap * yieldSpace}px ${copyY}px`;
       if (title) title.style.scale = String(1 - (1 - titleScale) * yieldSpace);
       arrows.forEach(arrow => { arrow.style.translate = `0 ${-lift * clear}px`; });
+      // The package is still beside the picker on narrow screens. Bring
+      // version guidance into this space before the package docks above it.
+      const readAhead = mobile ? Math.min(railHeight, (1 - p) * height * .69) : 0;
+      guide.style.setProperty("--read-ahead", readAhead.toFixed(2) + "px");
       root.dataset.bridge = p >= 1 ? "docked" : "flying";
       pick.style.setProperty("--arrival", String(1 - arrival));
       pick.style.setProperty("--approach", String(1 - enter));
@@ -74,6 +78,7 @@ export function useStoryBridge(isBar: boolean) {
       source.style.removeProperty("transform");
       pick.style.removeProperty("--arrival");
       pick.style.removeProperty("--approach");
+      guide.style.removeProperty("--read-ahead");
       detail.style.removeProperty("translate");
       title?.style.removeProperty("scale");
       arrows.forEach(arrow => arrow.style.removeProperty("translate"));
@@ -86,7 +91,8 @@ export function useStoryBridge(isBar: boolean) {
       header = parseFloat(getComputedStyle(pick).scrollMarginTop) || 0;
       height = pick.offsetHeight;
       width = pick.offsetWidth;
-      dy = guide.offsetTop - pick.offsetTop + rail.offsetHeight / 2 - from.offsetTop - from.offsetHeight / 2;
+      railHeight = rail.offsetHeight;
+      dy = guide.offsetTop - pick.offsetTop + railHeight / 2 - from.offsetTop - from.offsetHeight / 2;
       const packWidth = source.querySelector("img")?.offsetWidth || 1;
       ratio = isBar
         ? (dock.querySelector("img")?.offsetWidth || 1) / packWidth

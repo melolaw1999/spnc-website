@@ -7,7 +7,6 @@ import { Group, SRGBColorSpace, TextureLoader, Vector2 } from "three";
 const turn = Math.PI * 2;
 
 const green = {
-  texture: "/assets/media/on-creatine-360g/label.png",
   pixels: [2768, 834],
   artwork: [14, 32, 2750, 794],
   // Source: the original approved August art file. 360 g, 60 servings.
@@ -24,7 +23,6 @@ const green = {
 };
 
 const silver = {
-  texture: "/assets/media/on-hydrowhey-820g/label-visible.png",
   pixels: [2390, 1344],
   artwork: [0, 0, 2390, 1344],
   // Exact rectangular sample from the user's proof. The arc still uses
@@ -42,9 +40,9 @@ const silver = {
     [.751, 1.245], [.741, 1.266], [.703, 1.285], [0, 1.285]],
 };
 
-export function ShowcaseTub({ kind }: { kind: "creatine-360g" | "hydrowhey-820g" }) {
+export function ShowcaseTub({ kind, texture }: { kind: "creatine-360g" | "hydrowhey-820g"; texture: string }) {
   const art = kind === "creatine-360g" ? green : silver;
-  const source = useLoader(TextureLoader, art.texture);
+  const source = useLoader(TextureLoader, texture);
   const model = useRef<Group>(null);
   const { gl, scene, camera } = useThree();
   const label = useMemo(() => {
