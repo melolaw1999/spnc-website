@@ -204,13 +204,16 @@
 .story[data-travel="true"] .pair { opacity: var(--pair-opacity, 1); }
 .story[data-travel="true"] .centerCopy h1 {
   opacity: var(--copy-exit, 1);
-  transform: translateY(calc(1px * var(--copy-travel, 0))) scale(var(--copy-scale, 1));
+  transform: translate(calc(1vw * var(--copy-side, 0)), calc(1px * var(--copy-travel, 0))) scale(var(--copy-scale, 1));
 }
 .story[data-travel="true"] .intro :is(.actions, .down) { opacity: var(--action-exit, 1); }
-.story[data-travel="true"] .centerCopy .actions { translate: 0 calc(1px * var(--copy-travel, 0)); }
+.story[data-travel="true"] .centerCopy .actions { translate: calc(1vw * var(--copy-side, 0)) calc(1px * var(--copy-travel, 0)); }
 .story[data-travel="true"][data-open-visible="false"] .intro :is(.actions, .down),
 .story[data-travel="true"][data-choice-visible="false"] .sideCopy .actions { visibility: hidden; }
 .story[data-travel="true"] .intro :is(.actions, .down):focus-within { opacity: 1; visibility: visible; }
+/* Keep the words in place on departure. Reversing their entry lift
+   would move the final line down through the approaching lid. */
+.story[data-travel="true"] .sideCopy h2 { opacity: var(--formation-opacity, 1); }
 .story[data-travel="true"] .sideCopy h2 span {
   opacity: var(--word, 0);
   transform: translate(calc((1 - var(--word, 0)) * -14%), calc((1 - var(--word, 0)) * 26%));
@@ -278,7 +281,7 @@
 .story[data-travel="true"]:not([data-exit-visible="true"]) .skyActions { visibility: hidden; }
 .story[data-travel="true"] .sideCopy { pointer-events: none; }
 .story[data-travel="true"] .sideCopy .actions {
-  opacity: var(--word-two, 0);
+  opacity: calc(var(--word-two, 0) * var(--formation-opacity, 1));
 }
 .story[data-travel="true"] .sideCopy:focus-within .actions { opacity: 1; visibility: visible; }
 

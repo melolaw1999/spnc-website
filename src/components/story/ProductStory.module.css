@@ -415,7 +415,7 @@
   }
   .name { animation: reveal .38s cubic-bezier(.15,.7,.28,1) both; }
   .picker[data-leaving="true"] .name { animation: hide .17s ease-in both; }
-  .picker[data-line="bar"] .turn img { animation: hover-bar 4s ease-in-out infinite alternate; }
+
   @supports (animation-timeline: view()) and (animation-range: entry 0% entry 100%) {
     .ripples {
       animation: ripples linear both;
@@ -434,5 +434,17 @@
   to { opacity: 1; transform: none; }
 }
 @keyframes hide { to { opacity: 0; transform: translateY(-8px); } }
-@keyframes hover-bar { to { translate: 0 -6px; rotate: 1.7deg; } }
+/* Animate the same properties on both halves of the handoff. Never
+   replace the orbital transform or distort a photographed label. */
+@media (prefers-reduced-motion: no-preference) and (min-height: 511px) {
+  .flow[data-bridge] :is(.actor, .carry) {
+    animation: hover-pack 6s ease-in-out infinite paused;
+  }
+  .flow[data-floating="true"] :is(.actor, .carry) { animation-play-state: running; }
+}
+@keyframes hover-pack {
+  0%, 100% { translate: 0 0; rotate: 0deg; }
+  28% { translate: 0 -4px; rotate: -.8deg; }
+  68% { translate: 0 3px; rotate: .8deg; }
+}
 @keyframes ripples { from { transform: rotate(-30deg) scale(.86); } to { transform: rotate(26deg) scale(1.08); } }

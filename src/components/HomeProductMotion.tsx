@@ -36,7 +36,7 @@ export function HomeProductMotion() {
   const primaryView = useRef<HTMLDivElement>(null);
   const opening = useRef<HTMLElement>(null), choice = useRef<HTMLElement>(null), sky = useRef<HTMLElement>(null);
   const introProgress = useRef(0), choiceProgress = useRef(0), progress = useRef(0);
-  const advance = useRef<((seconds: number) => number) | null>(null);
+  const advance = useRef<((seconds: number) => StoryTravel) | null>(null);
   const [layout, setLayout] = useState<Layout>(null);
   const [painted, setPainted] = useState(initialFrames), [failed, setFailed] = useState(false);
   const [visible, setVisible] = useState(true), [foreground, setForeground] = useState(true);
@@ -124,17 +124,19 @@ export function HomeProductMotion() {
       const values = {
         "--steel": ease((start - .22) / .74),
         "--ice": ease((middle - .66 + dive * 1.65) / .75),
-        "--word-one": ease((words - .58) / .35) * fade,
-        "--word-two": ease((words - .73) / .25) * fade,
+        "--word-one": ease((words - .58) / .35),
+        "--word-two": ease((words - .73) / .25),
+        "--formation-opacity": fade,
         "--copy-exit": 1 - ease((start - .26) / .247),
-        "--copy-scale": clearOpening ? 1 : 1 - .105 * ease(start / .19) - .13 * ease((start - .21) / .26),
+        "--copy-scale": clearOpening ? 1 : 1 - .15 * ease(start / .19) - .105 * ease((start - .21) / .26),
+        "--copy-side": clearOpening ? 0 : -1.45 * ease(start / .16),
         "--copy-travel": start * openingSpan * (clearOpening ? .85 : .36) + lag,
         "--action-exit": openingAction,
         "--word-a": ease(dive / .12) * (1 - ease((dive - .23) / .135)),
         "--word-a-travel": ease(dive / .45),
-        "--word-b": ease((dive - .25) / .16) * (1 - ease((dive - .55) / .13)),
+        "--word-b": ease((dive - .25) / .16) * (1 - ease((dive - .53) / .08)),
         "--word-b-travel": ease((dive - .15) / .63),
-        "--word-c": ease((dive - .61) / .20),
+        "--word-c": ease((dive - .61) / .115),
         "--word-c-travel": ease((dive - .57) / .35),
         "--cart-enter": ease((dive - .935) / .05) * (1 - ease((afterFlight - .64) / .21)),
         "--pair-opacity": 1 - ease((start - .14) / .72),
@@ -159,7 +161,7 @@ export function HomeProductMotion() {
       const skyText = dive.toFixed(4), choiceText = middle.toFixed(4);
       if (flight.dataset.skyProgress !== skyText) flight.dataset.skyProgress = skyText;
       if (select.dataset.formationProgress !== choiceText) select.dataset.formationProgress = choiceText;
-      const open = String(openingAction > .06), show = String(values["--word-two"] > .1);
+      const open = String(openingAction > .06), show = String(values["--word-two"] * fade > .1);
       const exit = String(dive >= .94 && afterFlight < .85);
       if (node.dataset.openVisible !== open) node.dataset.openVisible = open;
       if (node.dataset.choiceVisible !== show) node.dataset.choiceVisible = show;
@@ -209,7 +211,7 @@ export function HomeProductMotion() {
         const stamp = document.timeline?.currentTime;
         const paintMs = typeof stamp === "number" ? stamp : undefined;
         draw(travel.advance(actual, seconds, openingSpan, direct.matches, paintMs), actual);
-        return clamp(actual / openingSpan);
+        return travel;
       };
     } else {
       window.addEventListener("scroll", sync, { passive: true });
@@ -265,7 +267,7 @@ export function HomeProductMotion() {
                   {Array.from(line, (letter, index) => <i key={index}>{letter}</i>)}
                 </span>)}
               </h2>
-              <div className={styles.actions}><Link href="/on" className="btn">浏览商品</Link></div>
+              <div className={styles.actions} data-formation-actions=""><Link href="/on" className="btn">浏览商品</Link></div>
             </div>
             <div className={styles.solo} data-painted={active && painted.solo} aria-hidden="true">
               <div className={styles.flightPoster}><Poster /></div>

@@ -77,7 +77,9 @@ describe("首页轻滚跟手和产品纵深", () => {
     expect(storyDepth(1, .02, mobile).yaw).toBeGreaterThan(pose(span).yaw);
     expect(storyDepth(1, .66, mobile).nearZ).toBeGreaterThan(.4);
     expect(storyDepth(1, 1, mobile).nearZ).toBeCloseTo(0, 6);
-    expect(storyDepth(1, 1, mobile).yaw).toBeCloseTo(2 * Math.PI);
+    const exit = storyDepth(1, 1, mobile).yaw;
+    expect(exit).toBeCloseTo(4 * Math.PI);
+    expect(Math.cos(exit)).toBeCloseTo(1);
     expect(storyFlightPose(.01, 0).yaw).toBeGreaterThan(.03);
     expect(storyFlightPose(1, 1.3).yaw).toBeCloseTo(2 * Math.PI);
   });

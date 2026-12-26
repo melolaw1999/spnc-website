@@ -6,10 +6,11 @@
  * Modified 2026-12-26: reconnected the five source tracks to original ON
  * photography, adapted the composition for small screens, and handed a
  * single live model from the opening to SkyDive. See lib/fizzi-hero-timeline.ts.
- * Further modified 2026-12-26 for frame-synchronous travel and depth.
+ * Further modified 2026-12-26 for frame-synchronous travel, follow-through,
+ * independent floating poses and camera depth on SPNC packages.
  * No Fizzi brand images, models, fonts or HDR files are distributed.
  */
-import { ReactNode, RefObject, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
+import { RefObject, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { View } from "@react-three/drei";
 import { Group, InstancedMesh, MathUtils, MeshPhysicalMaterial, NoToneMapping, Object3D, SphereGeometry, Vector3 } from "three";
@@ -17,8 +18,10 @@ import gsap from "gsap";
 import { OnChocolateTub } from "./OnChocolateTub";
 import { OnStudioLighting } from "./OnStudioLighting";
 import { FlightClouds } from "./MobileFlight";
-import { storyDepth } from "@/lib/story-depth";
-import { storyFlightPose, storySpinEnd } from "@/lib/mobile-flight";
+import { HeadingSway, StoryCoast, hoverPose } from "@/lib/story-coast";
+import type { StoryTravel } from "@/lib/story-travel";
+import { frameTub, storyDepth } from "@/lib/story-depth";
+import { storyFlightArc, storyFlightPose, storySpinEnd } from "@/lib/mobile-flight";
 import { createFizziFormation } from "@/lib/fizzi-hero-timeline";
 import { FormationPack } from "./FormationPacks";
 import { formationPacks } from "@/data/formation-packs";
@@ -28,7 +31,7 @@ import { StudioBoundary } from "../StudioBoundary";
 
 type Props = {
   primaryView: RefObject<HTMLDivElement | null>;
-  advance: RefObject<((seconds: number) => number) | null>;
+  advance: RefObject<((seconds: number) => StoryTravel) | null>;
   stacked: boolean;
   introProgress: RefObject<number>;
   choiceProgress: RefObject<number>;
@@ -37,22 +40,6 @@ type Props = {
   onReady: (part: "pair" | "solo") => void;
   onFailure: () => void;
 };
-
-// Fade the opening float out before entering the scroll-driven cloud scene.
-function SourceFloat({ running, introProgress, children }: Pick<Props, "running" | "introProgress"> & { children: ReactNode }) {
-  const group = useRef<Group>(null), phase = useRef(Math.random() * 10000), previous = useRef(0);
-  useEffect(() => { previous.current = performance.now(); }, [running]);
-  useFrame(() => {
-    const now = performance.now(), elapsed = (now - previous.current) / 1000; previous.current = now;
-    if (!running || !group.current) return;
-    phase.current += Math.min(.05, elapsed);
-    const t = phase.current / 4 * 1.5;
-    const amount = (1 - introProgress.current) ** 2;
-    group.current.rotation.set(amount * Math.cos(t) / 12, amount * Math.sin(t) / 12, amount * Math.sin(t) / 26);
-    group.current.position.y = amount * Math.sin(t) / 12;
-  });
-  return <group ref={group}>{children}</group>;
-}
 
 function SourceBubbles({ running, progress, stacked }: Pick<Props, "running" | "progress" | "stacked">) {
   const bubbleCount = stacked ? 22 : 48;
@@ -126,22 +113,41 @@ type HeroSceneProps = Omit<Props, "onReady" | "onFailure"> & {
 };
 
 function HeroScene({ primaryView, advance, stacked, introProgress, choiceProgress, progress, running, onPainted }: HeroSceneProps) {
-  const targetIntro = useRef(0);
+  const path = useRef<StoryTravel | null>(null);
+  const coast = useRef(new StoryCoast());
+  const sway = useRef(new HeadingSway());
   useFrame((_, delta) => {
-    if (running) targetIntro.current = advance.current?.(delta) ?? introProgress.current;
+    if (!running) return;
+    const next = advance.current?.(delta) ?? null;
+    if (next !== path.current) {
+      coast.current = new StoryCoast();
+      sway.current = new HeadingSway();
+    }
+    path.current = next;
   }, -1);
-  const viewport = useRef({ width: 1, height: 1 });
+  const viewport = useRef({ width: 1, height: 1, heading: 0, actions: 1 });
   useEffect(() => {
     const stage = primaryView.current;
     if (!stage) return;
+    // Use the rendered grid rows (including local fonts). No layout
+    // reads are needed in the render loop or on wheel/touch events.
+    const scene = stacked ? stage.closest("[data-product-motion-hero]") : null;
+    const heading = scene?.querySelector<HTMLElement>("[data-flight] h2");
+    const actions = scene?.querySelector<HTMLElement>("[data-formation-actions]");
     const measure = () => {
-      viewport.current = { width: stage.clientWidth, height: stage.clientHeight };
+      const height = Math.max(1, stage.clientHeight);
+      const top = heading ? (heading.offsetTop + heading.offsetHeight) / height : 0;
+      const bottom = actions ? actions.offsetTop / height : 1;
+      const valid = top >= 0 && bottom <= 1 && bottom - top > .25;
+      viewport.current = { width: stage.clientWidth, height, heading: valid ? top : 0, actions: valid ? bottom : 1 };
     };
     measure();
     const resize = new ResizeObserver(measure);
     resize.observe(stage);
+    if (heading) resize.observe(heading);
+    if (actions) resize.observe(actions);
     return () => resize.disconnect();
-  }, [primaryView]);
+  }, [primaryView, stacked]);
 
   const group = useRef<Group>(null);
   const actors = useRef<Group[]>([]);
@@ -158,6 +164,28 @@ function HeroScene({ primaryView, advance, stacked, introProgress, choiceProgres
   const params = typeof window !== "undefined" && new URLSearchParams(window.location.search);
   const qa = Boolean(params && params.has("motionQA"));
   const measureOnly = Boolean(params && params.has("motionMeasure"));
+
+  const floatClock = useRef(0), yawClock = useRef(0);
+  const gaze = useRef({ x: 0, y: 0, aimX: 0, aimY: 0 });
+  useEffect(() => {
+    if (stacked || measureOnly || !running) return;
+    const pointer = gaze.current;
+    const move = (event: PointerEvent) => {
+      if (event.pointerType !== "mouse") return;
+      pointer.aimX = MathUtils.clamp(2 * event.clientX / window.innerWidth - 1, -1, 1);
+      pointer.aimY = MathUtils.clamp(1 - 2 * event.clientY / window.innerHeight, -1, 1);
+    };
+    const centre = () => { pointer.aimX = pointer.aimY = 0; };
+    window.addEventListener("pointermove", move, { passive: true });
+    document.documentElement.addEventListener("pointerleave", centre);
+    window.addEventListener("blur", centre);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      document.documentElement.removeEventListener("pointerleave", centre);
+      window.removeEventListener("blur", centre);
+      centre();
+    };
+  }, [stacked, measureOnly, running]);
 
   useFrame((_, delta) => {
     if (!running || !group.current || !timeline.current) return;
@@ -203,8 +231,32 @@ function HeroScene({ primaryView, advance, stacked, introProgress, choiceProgres
     const soloYaw = 2 * Math.PI;
     const depthPose = storyDepth(intro, choice, stacked, tight);
     const poseBlend = Math.sin(Math.PI * chapter);
+    const travel = path.current;
+    const dt = travel ? travel.dt : Math.min(delta, .04);
+    const follow = coast.current.follow(depthPose.yaw + storyFlightArc(sky), depthPose.nearZ,
+      dt, travel?.idle ?? Infinity, travel?.epoch ?? -1, travel?.continuous ?? false);
+    const through = 1 - smoothstep(sky, .72, .942);
+    // The cloud already has its own free spin. Only the path angle coasts.
+    const lag = follow.angle * through;
+    if (!measureOnly) {
+      floatClock.current += dt;
+      // A large autonomous swing could cancel a delicate one-pixel gesture.
+      // Keep bob and bank moving, then blend the independent yaw speed back.
+      yawClock.current += dt * smoothstep(travel?.idle ?? Infinity, .94, 1.26);
+    }
+    const wind = travel && !measureOnly
+      ? sway.current.advance(travel.distanceInScreens, dt, travel.idle, travel.epoch)
+        * smoothstep(intro, .11, .24) * (1 - smoothstep(sky, 0, .25)) : 0;
+    const age = floatClock.current;
+    const cursor = gaze.current;
+    const response = 1 - Math.exp(-6 * dt);
+    cursor.x += (cursor.aimX - cursor.x) * response;
+    cursor.y += (cursor.aimY - cursor.y) * response;
+    const room = (1 - tight * .48) * (1 - smoothstep(sky, .06, .28) * .62);
+    const parallax = room * (1 - smoothstep(sky, 0, .2));
 
     actors.current.forEach((actor, index) => {
+      const drift = hoverPose(age, index, room, yawClock.current);
       const source = formation.actors[index < 5 ? index : 4];
       target.copy(source.position).applyAxisAngle(camera.up, groupOrbit);
       const openingX = (index === 0 ? -1 : 1) * width * (stacked ? .214 : .305);
@@ -221,24 +273,36 @@ function HeroScene({ primaryView, advance, stacked, introProgress, choiceProgres
         // Move in real camera depth. Reproject the centre to keep the lid
         // inside the frame and leave the shopping buttons clear as it grows.
         const pathZ = lerp(z * assemble, 0, release) + flight.z;
-        const frame = 1 - depthPose.nearZ / (camera.position.z - pathZ);
+        // Use camera distance for the apparent size. Compensate only the
+        // projected centre, retaining the real foreshortening of rim and cap.
+        const dz = depthPose.nearZ - follow.depth * through + drift.z;
+        const frame = 1 - dz / (camera.position.z - pathZ);
         const pathX = lerp(lerp(openingX, x, assemble), soloX, release) * (1 - flyToCenter) + width * flight.x * .84;
         const pathY = lerp(lerp(openingY, y, assemble), soloY, release) + height * (flight.y * -.95 + dip * .06 - flight.land * .026 - settleDrop);
-        actor.position.set((pathX + width * depthPose.nearX) * frame,
-          (pathY + height * depthPose.nearY) * frame, pathZ + depthPose.nearZ);
-        actor.rotation.set(depthPose.pitch + flight.pitch * flyToCenter, depthPose.yaw + flight.yaw,
-          lerp(roll, .12, release) * (1 - flyToCenter) + flight.roll * flyToCenter + depthPose.bank, "ZXY");
-        actor.scale.setScalar(lerp(size, soloScale, release) * flight.scale);
+        actor.position.set((pathX + width * (depthPose.nearX + .007 * parallax * cursor.x) + drift.x) * frame,
+          (pathY + height * (depthPose.nearY + .01 * parallax * cursor.y) + drift.y) * frame, pathZ + dz);
+        actor.rotation.set(depthPose.pitch + flight.pitch * flyToCenter + drift.pitch - .05 * parallax * cursor.y,
+          depthPose.yaw + flight.yaw - lag + wind + drift.yaw + .085 * parallax * cursor.x,
+          lerp(roll, .12, release) * (1 - flyToCenter) + flight.roll * flyToCenter + depthPose.bank + drift.bank,
+          "ZXY");
+        const protect = stacked ? smoothstep(choice, .18, .55) * (1 - smoothstep(choice, .92, 1)) : 0;
+        const fit = frameTub(actor.position, lerp(size, soloScale, release) * flight.scale,
+          actor.rotation.x, actor.rotation.z, width, height, viewport.current.heading * protect,
+          lerp(1, viewport.current.actions, protect));
+        actor.position.x = fit.x;
+        actor.position.y = fit.y;
+        actor.scale.setScalar(fit.scale);
         actor.visible = true;
         return;
       }
       if (index === 0) {
         const leave = smoothstep(intro, .43, stacked ? .91 : .745);
         const arc = Math.sin(Math.PI * leave);
-        actor.position.set(lerp(lerp(openingX, x, assemble * .28), (stacked ? -.84 : -.89) * width, leave) + width * depthPose.farX,
-          lerp(openingY, y - height * .03, leave) + height * (.095 * arc + depthPose.farY),
-          z * assemble - leave * .78 + depthPose.farZ);
-        actor.rotation.set(.08 * arc, depthPose.farYaw, roll - .42 * leave + depthPose.farBank, "ZXY");
+        actor.position.set(lerp(lerp(openingX, x, assemble * .28), (stacked ? -.84 : -.89) * width, leave) + width * (depthPose.farX - .012 * parallax * cursor.x) + drift.x,
+          lerp(openingY, y - height * .03, leave) + height * (.095 * arc + depthPose.farY - .014 * parallax * cursor.y) + drift.y,
+          z * assemble - leave * .78 + depthPose.farZ + drift.z + .55 * follow.depth);
+        actor.rotation.set(.08 * arc + drift.pitch, depthPose.farYaw + drift.yaw - .09 * lag - .08 * parallax * cursor.x,
+          roll - .42 * leave + depthPose.farBank + drift.bank, "ZXY");
         actor.scale.setScalar(size * (1 - leave * .16));
         actor.visible = leave < 1;
         return;
@@ -272,6 +336,13 @@ function HeroScene({ primaryView, advance, stacked, introProgress, choiceProgres
         z - (1 - enter) * .72 - out * .82 + .17 * arc);
       actor.rotation.set(Math.sin(orbit * Math.PI) * .10, yaw, roll + .18 * arc, "ZXY");
       actor.scale.setScalar(size * (.83 + .17 * enter) * (1 - .16 * out));
+      const afloat = enter * (1 - out);
+      actor.position.x += afloat * (drift.x - .008 * width * cursor.x * parallax);
+      actor.position.y += afloat * (drift.y - .009 * height * cursor.y * parallax);
+      actor.position.z += afloat * drift.z;
+      // Only the two fully modelled supporting products may turn further.
+      if (index === 3 || index === 4) actor.rotation.y += afloat * (1.4 * drift.yaw - .38 * lag + .42 * wind);
+      actor.rotation.z += afloat * drift.bank;
       actor.visible = enter > 0 && out < 1;
     });
 
@@ -281,7 +352,7 @@ function HeroScene({ primaryView, advance, stacked, introProgress, choiceProgres
     group.current.updateWorldMatrix(true, true);
     const position = new Vector3();
     const value = {
-      progress: intro, targetProgress: targetIntro.current, choiceProgress: choice, flightProgress: sky,
+      progress: intro, targetProgress: travel?.targetProgress ?? intro, choiceProgress: choice, flightProgress: sky,
       group: { position: group.current.position.toArray(), rotation: group.current.rotation.toArray().slice(0, 3) },
       actors: actors.current.map((actor) => ({ position: actor.position.toArray(), rotation: actor.rotation.toArray().slice(0, 3),
         matrix: actor.matrixWorld.toArray(), scale: actor.scale.x, visible: actor.visible, name: actor.name })),
@@ -296,9 +367,7 @@ function HeroScene({ primaryView, advance, stacked, introProgress, choiceProgres
     <group ref={group} name="fizzi-source-group">
       {[0, 1].map((index) => <group key={index} name={index === 1 ? "on-flight-lead" : "on-opening-companion"}
         ref={(actor) => { if (actor) actors.current[index] = actor; }} visible={false}>
-        <SourceFloat running={running && !measureOnly} introProgress={introProgress}>
-          <group position-y={.0655}><OnChocolateTub motionSurface={stacked} onPainted={() => onPainted(index)} /></group>
-        </SourceFloat>
+        <group position-y={.0655}><OnChocolateTub motionSurface={stacked} onPainted={() => onPainted(index)} /></group>
       </group>)}
       {formationPacks.map((pack, index) => <group key={pack.name} name={pack.name}
         ref={(actor) => { if (actor) actors.current[index + 2] = actor; }} visible={false}>

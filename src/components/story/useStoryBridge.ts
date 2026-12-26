@@ -129,6 +129,22 @@ export function useStoryBridge(isBar: boolean) {
       move();
     };
     measure();
+    // The turntable and dock share a single CSS phase. Keep it through a
+    // flavour selection, and pause both when the product leaves the view.
+    let inView = false;
+    const connection = (navigator as Navigator & {
+      connection?: EventTarget & { saveData?: boolean };
+    }).connection;
+    const wake = () => {
+      root.dataset.floating = String(inView && !document.hidden && !connection?.saveData);
+    };
+    const visibility = window.IntersectionObserver ? new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      wake();
+    }) : null;
+    visibility?.observe(root);
+    document.addEventListener("visibilitychange", wake);
+    connection?.addEventListener?.("change", wake);
     const observer = new ResizeObserver(measure);
     for (const node of [pick, source, dock, rail, detail]) observer.observe(node);
     const selection = new MutationObserver(measure);
@@ -139,6 +155,10 @@ export function useStoryBridge(isBar: boolean) {
     stacked.addEventListener("change", measure);
     return () => {
       observer.disconnect();
+      visibility?.disconnect();
+      document.removeEventListener("visibilitychange", wake);
+      connection?.removeEventListener?.("change", wake);
+      delete root.dataset.floating;
       selection.disconnect();
       window.removeEventListener("scroll", move);
       window.removeEventListener("pageshow", measure);

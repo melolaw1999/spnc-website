@@ -5,12 +5,26 @@ export class StoryTravel {
   target = 0;
   private remaining = 0;
   private quiet = Infinity;
+  private span = 1;
+  private stepTime = 0;
+  private generation = 0;
+  private stream = false;
+
+  get continuous() { return this.stream; }
+  get idle() { return this.quiet; }
+  get dt() { return this.stepTime; }
+  get epoch() { return this.generation; }
+  get distanceInScreens() { return this.target / this.span; }
+  get targetProgress() { return Math.min(1, this.target / this.span); }
   private brake = 0;
   private pivot = 0;
   private fastTouch = false;
   private lastPaintMs: number | undefined;
 
   reset(distance: number) {
+    this.generation++;
+    this.stream = false;
+    this.stepTime = 0;
     this.position = this.target = distance;
     this.remaining = 0;
     this.quiet = Infinity;
@@ -20,6 +34,7 @@ export class StoryTravel {
   }
 
   advance(distance: number, seconds: number, span: number, direct: boolean, paintMs?: number) {
+    this.span = span;
     const step = distance - this.target;
     // Restoring an anchor or resuming an inactive tab is not a new gesture.
     if (seconds > .25 || Math.abs(step) > span * .96) {
@@ -32,11 +47,13 @@ export class StoryTravel {
     const gap = paintMs !== undefined && this.lastPaintMs !== undefined ? paintMs - this.lastPaintMs : NaN;
     this.lastPaintMs = gap <= 0 ? undefined : paintMs;
     const dt = Math.min(.04, Math.max(0, gap > 0 && gap < 80 ? gap / 1000 : seconds));
+    this.stepTime = dt;
     this.quiet += dt;
     if (step !== 0) {
       // A single coarse wheel notch needs intermediate poses. Trackpads and
       // fingers already send a stream of small deltas, so shorten the tail.
       const streaming = this.quiet < .075;
+      this.stream = direct || streaming;
       const reversing = step * (this.target - this.position) < 0;
       const ahead = Math.abs(distance - this.position) / span;
       // Only continued, large finger deltas get extra travel. A lone
@@ -74,7 +91,11 @@ export class StoryTravel {
     // Bound the speed of the near turn, not the size of a finger gesture.
     // More pixels are safe per frame once the steep opening arc flattens.
     const radius = span * .19 + Math.min(this.position, span);
-    const limit = radius * Math.abs(Math.expm1(direction * (this.fastTouch ? 7.6 : 5.6) * dt));
+    const bound = radius * Math.abs(Math.expm1(direction * (this.fastTouch ? 7.6 : 5.6) * dt));
+    // A fast fling across the second turn must still show intermediate
+    // label angles. Test the entire step so it cannot skip the turn's edge.
+    const crossing = Math.max(this.position, next) > 1.30 * span && Math.min(this.position, next) < 1.96 * span;
+    const limit = crossing ? Math.min(bound, span * 2 * dt) : bound;
     if (Math.abs(next - this.position) > limit) {
       this.position += direction * limit;
       this.remaining = Math.max(.06, remaining - dt);

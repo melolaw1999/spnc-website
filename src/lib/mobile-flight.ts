@@ -91,6 +91,12 @@ export function storyBankDistance(p: number, seconds: number, bank: number) {
 // facing forward. The travelling barrel keeps one continuous transform.
 export const storySpinEnd = .78;
 
+// Separate the absolute path from the autonomous spin. Inertia must never
+// smooth across the modulo seam of a complete revolution.
+export function storyFlightArc(p: number) {
+  return turn * (.55 * p * (1 - p) ** 2 + ease(p));
+}
+
 export function storyFlightPose(p: number, seconds: number) {
   const land = ease((p - .81) / .19);
   const flight = flightPose(p);
@@ -107,7 +113,7 @@ export function storyFlightPose(p: number, seconds: number) {
     ...flight,
     // Retain the landing and the full revolution, with a non-zero tangent
     // where the formation hands the barrel to the first cloud.
-    yaw: turn * (.55 * p * (1 - p) ** 2 + ease(p)) + spin,
+    yaw: storyFlightArc(p) + spin,
     pitch: flight.pitch * (1 - land),
     roll: flight.roll * (1 - land),
     z: -.42 * Math.sin(Math.PI * ease(p)),
