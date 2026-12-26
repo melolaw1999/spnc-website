@@ -9,7 +9,7 @@ import Link from "next/link";
 import { type CSSProperties, type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import gsap from "gsap";
 import type { HomeItem, HomeLine } from "@/data/home-lines";
-import { galleryImage, forgetGalleryImage, allowLookahead } from "@/lib/gallery-images";
+import { galleryImage, gallerySource, forgetGalleryImage, allowLookahead } from "@/lib/gallery-images";
 import { useStoryBridge } from "./useStoryBridge";
 import { BuyingGuide } from "./BuyingGuide";
 import styles from "./ProductStory.module.css";
@@ -68,6 +68,7 @@ export function ProductStory({ lines, heading, versions, verify }: Props) {
   const turntable = useRef<HTMLDivElement>(null);
   const nextFace = useRef<HTMLImageElement>(null);
   const [message, setMessage] = useState("");
+  const [originals, setOriginals] = useState<ReadonlySet<string>>(() => new Set());
   const [ready, setReady] = useState(false);
   const gesture = useRef<Gesture | null>(null);
   const { item, line } = choices[current];
@@ -75,6 +76,8 @@ export function ProductStory({ lines, heading, versions, verify }: Props) {
   const moving = current !== target.index;
   const leaving = moving && decoded === target;
   const incoming = choices[target.index];
+  const displayedSrc = gallerySource(item.src, originals);
+  const pendingSrc = gallerySource(incoming.item.src, originals);
   const [nextGround, nextInk] = palette(incoming.item.id);
   const stage = useStoryBridge(line.key === "bar");
 
@@ -109,12 +112,12 @@ export function ProductStory({ lines, heading, versions, verify }: Props) {
       // Low-priority speculative fetches never change the selected pack.
       for (const offset of [direction, -direction]) {
         const { item: neighbour } = choices[wrap(targetIndex + offset, choices.length)];
-        if (neighbour.id !== item.id) galleryImage(neighbour.src, "low");
+        if (neighbour.id !== item.id) galleryImage(gallerySource(neighbour.src, originals), "low");
       }
     }, { rootMargin: "0px 0px 1800px 0px" });
     observer.observe(root);
     return () => observer.disconnect();
-  }, [stage, choices, target, ready, item.id]);
+  }, [stage, choices, target, ready, item.id, originals]);
 
   // Keep the previous photo, title and link together until the new image is ready.
   // A quick reversal invalidates the old callback, including its pending midpoint.
@@ -127,15 +130,21 @@ export function ProductStory({ lines, heading, versions, verify }: Props) {
     const image = nextFace.current;
     if (!image) return;
     let live = true;
-    const prepared = galleryImage(next.src, "high");
+    const prepared = galleryImage(pendingSrc, "high");
     const fail = () => {
       if (!live) return;
       live = false;
-      forgetGalleryImage(next.src, prepared);
+      forgetGalleryImage(pendingSrc, prepared);
+      // Never advance the title, guide or URL until the exact photo has
+      // decoded. An unavailable rendition gets one try at its catalog source.
+      if (pendingSrc !== next.src) {
+        setOriginals(previous => new Set(previous).add(next.src));
+        return;
+      }
       setTarget({ index: current, direction: target.direction });
       setMessage("这张包装图暂时无法加载，请重试或进入 ON 商品专区。");
     };
-    const timeout = window.setTimeout(fail, 8000);
+    const timeout = window.setTimeout(fail, pendingSrc === next.src ? 8000 : 4500);
     image.decode().then(() => {
       if (!live) return;
       window.clearTimeout(timeout);
@@ -145,7 +154,7 @@ export function ProductStory({ lines, heading, versions, verify }: Props) {
       live = false;
       window.clearTimeout(timeout);
     };
-  }, [current, choices, target, moving]);
+  }, [current, choices, target, moving, pendingSrc]);
 
   // Fizzi Carousel rotates its can, tints the set and switches the product at
   // the midpoint. Here two verified fronts orbit a shared vertical axis. The
@@ -225,15 +234,18 @@ export function ProductStory({ lines, heading, versions, verify }: Props) {
         <span className={styles.word} aria-hidden="true" key={line.key}>{lettering[line.key]}</span>
         <div className={styles.actor} ref={turntable} data-pack-source="">
           <div className={styles.turn} key={item.id} data-line={line.key} data-variant={item.id} data-white={item.white}>
-            <Image className={styles.pack} src={item.src} width={item.width} height={item.height}
+            <Image className={styles.pack} src={displayedSrc} width={item.width} height={item.height}
               alt={`${line.name} ${item.size} ${item.flavor}正面`} draggable={false} unoptimized
               crossOrigin="anonymous" loading="eager" priority={current === 0} fetchPriority="high"
-              onError={() => setMessage("包装图加载失败，可在商品详情中查看。")} />
+              onError={() => {
+                if (displayedSrc !== item.src) setOriginals(previous => new Set(previous).add(item.src));
+                else setMessage("包装图加载失败，可在商品详情中查看。");
+              }} />
           </div>
           {/* Preserve this exact node when the preview becomes the selected face. */}
           {moving && <div className={styles.preview} key={incoming.item.id} aria-hidden="true" data-line={incoming.line.key}
             data-variant={incoming.item.id} data-white={incoming.item.white}>
-            <Image ref={nextFace} className={styles.pack} src={incoming.item.src} width={incoming.item.width} height={incoming.item.height}
+            <Image ref={nextFace} className={styles.pack} src={pendingSrc} width={incoming.item.width} height={incoming.item.height}
               alt="" draggable={false} unoptimized crossOrigin="anonymous" loading="eager" fetchPriority="high" />
           </div>}
         </div>
@@ -266,6 +278,7 @@ export function ProductStory({ lines, heading, versions, verify }: Props) {
         {lines.map(series => <Link key={series.key} href={`/products/${series.slug}`}>{series.shortName}</Link>)}
       </nav></noscript>
     </section>
-    <BuyingGuide moving={moving} line={line} item={item} versions={versions} verify={verify} />
+    <BuyingGuide moving={moving} line={line} item={item.src === displayedSrc ? item : { ...item, src: displayedSrc }}
+      versions={versions} verify={verify} />
   </div>;
 }

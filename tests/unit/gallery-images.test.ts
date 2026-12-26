@@ -2,7 +2,7 @@ import { createElement } from "react";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { galleryImage, forgetGalleryImage, allowLookahead } from "@/lib/gallery-images";
+import { galleryImage, gallerySource, forgetGalleryImage, allowLookahead } from "@/lib/gallery-images";
 import { formationPacks } from "@/data/formation-packs";
 import { homeLines } from "@/data/home-lines";
 
@@ -30,6 +30,29 @@ describe("首页冷加载和切换", () => {
     }
     expect(frames[0].toLowerCase()).toContain('fetchpriority="high"');
     for (const item of homeLines[0].items.slice(1)) expect(html).not.toContain('src="' + item.src + '"');
+  });
+
+  it("仅为三款较大的国产两磅备选图使用展示尺寸，原图、首款和商品键不变", () => {
+    const originals = new Set<string>();
+    const alternate = homeLines[0].items.slice(1).map(item => item.src);
+    expect(alternate).toHaveLength(3);
+    for (const item of homeLines.flatMap(line => line.items)) {
+      const src = gallerySource(item.src, originals);
+      if (!alternate.includes(item.src)) {
+        expect(src).toBe(item.src);
+        continue;
+      }
+      const url = new URL(src, "https://www.spnc.cn");
+      expect(url.pathname).toBe("/_next/image");
+      expect(url.searchParams.get("url")).toBe(item.src);
+      expect(url.searchParams.get("w")).toBe("1080");
+      expect(url.searchParams.get("q")).toBe("75");
+      expect(gallerySource(src, originals)).toBe(src);
+    }
+    originals.add(alternate[0]);
+    expect(gallerySource(alternate[0], originals)).toBe(alternate[0]);
+    expect(gallerySource(alternate[1], originals)).not.toBe(alternate[1]);
+    expect(gallerySource(alternate[0] + "?extra", originals)).toBe(alternate[0] + "?extra");
   });
 
   it("预热与点击复用同一个图像，失败和超时均可重试，旧回调不影响新请求", () => {
