@@ -1,18 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Euler, Vector3 } from "three";
-import { bankDistance, flightLayout, flightPose, storyBankDistance, storyFlightPose, wideOpening } from "@/lib/mobile-flight";
-
-it("短穿云在任意滚动位置停留时不随旧时钟的三秒、九秒边界跳变", () => {
-  for (const bank of [0, 1]) for (const seconds of [3, 9, 15]) {
-    for (let step = 0; step <= 100; step++) {
-      const p = step / 100;
-      const before = storyBankDistance(p, seconds - .008, bank);
-      const after = storyBankDistance(p, seconds + .008, bank);
-      expect(Math.abs(after - before)).toBeLessThan(.03);
-    }
-  }
-  expect(storyBankDistance(.5, 3, 0)).toBeCloseTo(0);
-});
+import { bankDistance, flightLayout, flightPose, storyFlightPose, wideOpening } from "@/lib/mobile-flight";
 
 describe("桌面首屏保留中央文案空间", () => {
   it("左桶沿外侧离场，右桶等标题滚过后再收拢，直至穿云都沿用它", () => {

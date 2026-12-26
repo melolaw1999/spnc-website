@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
 import { type Camera, type Group, SRGBColorSpace } from "three";
 import { createCloudDensityTexture } from "@/lib/cloud-density";
-import { bankDistance, flightLayout, flightPose, skyStart, storyBankDistance } from "@/lib/mobile-flight";
+import { bankDistance, flightLayout, flightPose, skyStart } from "@/lib/mobile-flight";
 import { SkyBanks, xy } from "./SkyBanks";
 import { OnChocolateTub } from "./OnChocolateTub";
 import { OnStudioLighting } from "./OnStudioLighting";
@@ -72,7 +72,7 @@ export function FlightClouds(props: SkyProps) {
   return <Suspense fallback={null}><FlightBanks {...props} source={source} /></Suspense>;
 }
 
-function FlightBanks({ progress, seconds, running, mobile = false, ending = false, source }: SkyProps & { source: string }) {
+function FlightBanks({ progress, seconds, running, mobile = false, source }: SkyProps & { source: string }) {
   const clouds = useRef<Group>(null), first = useRef<Group>(null), second = useRef<Group>(null);
   const drift = useRef(0);
   const map = useTexture(source);
@@ -80,26 +80,23 @@ function FlightBanks({ progress, seconds, running, mobile = false, ending = fals
   useFrame((_, delta) => {
     if (!running || !clouds.current || !first.current || !second.current) return;
     const p = progress.current;
-    clouds.current.visible = p > .02 && (!ending || p < .985);
+    clouds.current.visible = p > .02;
     if (!clouds.current.visible) return;
     // Grow from behind the departing copy. Keep the original XYZ cloud
     // depths during the pass, with one cloud in front of the rotating label.
     const enter = Math.min(1, (p - .02) / .38);
-    const leave = ending ? Math.min(1, Math.max(0, (p - .80) / .185)) : 0;
-    const size = enter * enter * (3 - 2 * enter) * (1 - leave * leave * (3 - 2 * leave));
-    clouds.current.scale.setScalar((mobile ? (ending ? .97 : .82) : 1) * size);
+    const size = enter * enter * (3 - 2 * enter);
+    clouds.current.scale.setScalar((mobile ? .82 : 1) * size);
     // A pause halfway through a swipe should not leave a stationary veil
     // over the label. The passage below keeps breathing without moving the page.
     drift.current += Math.min(delta, .06);
     const crossing = Math.max(0, 1 - ((p - .50) / .20) ** 2) ** 2;
-    const wind = xy((ending ? .53 : .42) * crossing * Math.sin(2.1 * drift.current));
+    const wind = xy(.42 * crossing * Math.sin(2.1 * drift.current));
     clouds.current.position.set(wind.x, -.12 + wind.y, (size - 1) * 2);
-    const travel = ending ? Math.min(1, p + .06 * crossing) : p;
-    const distance = ending ? storyBankDistance : bankDistance;
-    const a = xy(distance(travel, seconds.current, 0)), b = xy(distance(travel, seconds.current, 1));
+    const a = xy(bankDistance(p, seconds.current, 0)), b = xy(bankDistance(p, seconds.current, 1));
     first.current.position.set(a.x, a.y, 0);
     second.current.position.set(b.x, b.y, 0);
     clouds.current.updateMatrixWorld(true);
   });
-  return <SkyBanks continuous story={ending} clouds={clouds} cloud1={first} cloud2={second} texture={source} mobile={mobile} />;
+  return <SkyBanks continuous clouds={clouds} cloud1={first} cloud2={second} texture={source} mobile={mobile} />;
 }

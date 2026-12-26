@@ -78,15 +78,6 @@ export function bankDistance(p: number, seconds: number, bank: number) {
   return along - 30 * Math.round(along / 30);
 }
 
-// A bounded gust moves the side banks after the centre crossing. In this
-// shorter pass there is no offscreen loop seam to multiply by a partial
-// easing factor when a viewer waits, then reverses direction.
-export function storyBankDistance(p: number, seconds: number, bank: number) {
-  const crossing = 11 * (.5 - ease(p));
-  const drift = .86 * Math.sin(seconds * 1.64) * ease((p - .52) / .20);
-  return crossing - drift + bank * 15;
-}
-
 // Homepage chapter three enters from the formation and leaves the label
 // facing forward. The travelling barrel keeps one continuous transform.
 export const storySpinEnd = .78;

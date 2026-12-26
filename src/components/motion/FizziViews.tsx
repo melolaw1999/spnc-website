@@ -13,11 +13,11 @@
 import { RefObject, Suspense, useCallback, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { View } from "@react-three/drei";
-import { Group, InstancedMesh, MathUtils, MeshPhysicalMaterial, NoToneMapping, Object3D, SphereGeometry, Vector3 } from "three";
+import { Group, InstancedMesh, MathUtils, MeshPhysicalMaterial, NoToneMapping, Object3D, type PointLight, SphereGeometry, Vector3 } from "three";
 import gsap from "gsap";
 import { OnChocolateTub } from "./OnChocolateTub";
 import { OnStudioLighting } from "./OnStudioLighting";
-import { FlightClouds } from "./MobileFlight";
+import { StorySky } from "./StorySky";
 import { HeadingSway, StoryCoast, hoverPose } from "@/lib/story-coast";
 import type { StoryTravel } from "@/lib/story-travel";
 import { frameTub, storyDepth } from "@/lib/story-depth";
@@ -125,32 +125,36 @@ function HeroScene({ primaryView, advance, stacked, introProgress, choiceProgres
     }
     path.current = next;
   }, -1);
-  const viewport = useRef({ width: 1, height: 1, heading: 0, actions: 1 });
+  const viewport = useRef({ width: 1, height: 1, heading: 0, actions: 1, lastTop: 0, lastHeight: 0 });
   useEffect(() => {
     const stage = primaryView.current;
     if (!stage) return;
     // Use the rendered grid rows (including local fonts). No layout
     // reads are needed in the render loop or on wheel/touch events.
-    const scene = stacked ? stage.closest("[data-product-motion-hero]") : null;
-    const heading = scene?.querySelector<HTMLElement>("[data-flight] h2");
-    const actions = scene?.querySelector<HTMLElement>("[data-formation-actions]");
+    const scene = stage.closest("[data-product-motion-hero]");
+    const heading = stacked ? scene?.querySelector<HTMLElement>("[data-flight] h2") : null;
+    const actions = stacked ? scene?.querySelector<HTMLElement>("[data-formation-actions]") : null;
+    const lastWord = scene?.querySelector<HTMLElement>("[data-on-skydive] div > span[aria-hidden]");
     const measure = () => {
       const height = Math.max(1, stage.clientHeight);
       const top = heading ? (heading.offsetTop + heading.offsetHeight) / height : 0;
       const bottom = actions ? actions.offsetTop / height : 1;
       const valid = top >= 0 && bottom <= 1 && bottom - top > .25;
-      viewport.current = { width: stage.clientWidth, height, heading: valid ? top : 0, actions: valid ? bottom : 1 };
+      viewport.current = { width: stage.clientWidth, height, heading: valid ? top : 0, actions: valid ? bottom : 1,
+        lastTop: (lastWord?.offsetTop ?? 0) / height, lastHeight: (lastWord?.offsetHeight ?? 0) / height };
     };
     measure();
     const resize = new ResizeObserver(measure);
     resize.observe(stage);
     if (heading) resize.observe(heading);
     if (actions) resize.observe(actions);
+    if (lastWord) resize.observe(lastWord);
     return () => resize.disconnect();
   }, [primaryView, stacked]);
 
   const group = useRef<Group>(null);
   const actors = useRef<Group[]>([]);
+  const lamp = useRef<PointLight>(null);
   const formation = useMemo(() => ({ group: new Group(), actors: Array.from({ length: 5 }, () => new Group()) }), []);
   const timeline = useRef<ReturnType<typeof createFizziFormation> | null>(null);
   useEffect(() => {
@@ -277,8 +281,10 @@ function HeroScene({ primaryView, advance, stacked, introProgress, choiceProgres
         // projected centre, retaining the real foreshortening of rim and cap.
         const dz = depthPose.nearZ - follow.depth * through + drift.z;
         const frame = 1 - dz / (camera.position.z - pathZ);
-        const pathX = lerp(lerp(openingX, x, assemble), soloX, release) * (1 - flyToCenter) + width * flight.x * .84;
-        const pathY = lerp(lerp(openingY, y, assemble), soloY, release) + height * (flight.y * -.95 + dip * .06 - flight.land * .026 - settleDrop);
+        const lift = smoothstep(sky, .08, .27) * (1 - smoothstep(sky, .70, .90));
+        const breeze = lift * Math.sin(age * .86);
+        const pathX = lerp(lerp(openingX, x, assemble), soloX, release) * (1 - flyToCenter) + width * flight.x * .84 - breeze * .033;
+        const pathY = lerp(lerp(openingY, y, assemble), soloY, release) + height * (flight.y * -.95 + dip * .06 - flight.land * .026 - settleDrop) + breeze * (stacked ? .076 : .095);
         actor.position.set((pathX + width * (depthPose.nearX + .007 * parallax * cursor.x) + drift.x) * frame,
           (pathY + height * (depthPose.nearY + .01 * parallax * cursor.y) + drift.y) * frame, pathZ + dz);
         actor.rotation.set(depthPose.pitch + flight.pitch * flyToCenter + drift.pitch - .05 * parallax * cursor.y,
@@ -286,8 +292,14 @@ function HeroScene({ primaryView, advance, stacked, introProgress, choiceProgres
           lerp(roll, .12, release) * (1 - flyToCenter) + flight.roll * flyToCenter + depthPose.bank + drift.bank,
           "ZXY");
         const protect = stacked ? smoothstep(choice, .18, .55) * (1 - smoothstep(choice, .92, 1)) : 0;
+        // Leave room for a floating lid as the final word descends. Use
+        // measured type and the same 39% travel as the visible headline.
+        const { lastTop, lastHeight } = viewport.current;
+        const lastLine = lastTop + lastHeight * (1 + .39 * (1 - smoothstep(sky, .57, .92)));
+        const firstLines = stacked ? .246 * smoothstep(sky, 0, .085) : 0;
+        const skyTitle = lerp(firstLines, lastLine, smoothstep(sky, .54, .64));
         const fit = frameTub(actor.position, lerp(size, soloScale, release) * flight.scale,
-          actor.rotation.x, actor.rotation.z, width, height, viewport.current.heading * protect,
+          actor.rotation.x, actor.rotation.z, width, height, Math.max(viewport.current.heading * protect, skyTitle),
           lerp(1, viewport.current.actions, protect));
         actor.position.x = fit.x;
         actor.position.y = fit.y;
@@ -367,6 +379,7 @@ function HeroScene({ primaryView, advance, stacked, introProgress, choiceProgres
     <group ref={group} name="fizzi-source-group">
       {[0, 1].map((index) => <group key={index} name={index === 1 ? "on-flight-lead" : "on-opening-companion"}
         ref={(actor) => { if (actor) actors.current[index] = actor; }} visible={false}>
+        {index === 1 && <pointLight name="on-cloud-bounce" ref={lamp} color="#ff8746" intensity={0} decay={1.02} />}
         <group position-y={.0655}><OnChocolateTub motionSurface={stacked} onPainted={() => onPainted(index)} /></group>
       </group>)}
       {formationPacks.map((pack, index) => <group key={pack.name} name={pack.name}
@@ -379,7 +392,7 @@ function HeroScene({ primaryView, advance, stacked, introProgress, choiceProgres
       </group>)}
     </group>
     <SourceBubbles running={running && !measureOnly} progress={choiceProgress} stacked={stacked} />
-    <FlightClouds seconds={seconds} progress={progress} mobile={stacked} running={running} ending />
+    <StorySky lamp={lamp} progress={progress} mobile={stacked} running={running} measuring={measureOnly} />
     <OnStudioLighting motion={stacked} resolution={128} />
   </>;
 }

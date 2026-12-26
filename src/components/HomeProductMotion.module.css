@@ -231,8 +231,9 @@
 .sideCopy h2 i:nth-child(4) { --delay: .57; }
 .sideCopy h2 i:nth-child(5) { --delay: .76; }
 
-/* The first two words cross the frame behind the barrel and its foreground
-   clouds. The final word has a separate, decorative foreground layer. */
+/* Keep the reading line in the open space beside or above the tub. The
+   changing cloud light must not bleach individual strokes of the words. */
+.story[data-travel="true"] .skyRail { z-index: 2; }
 .story[data-travel="true"] .sky h2 { inset: 0; pointer-events: none; }
 .story[data-travel="true"] .sky h2 span {
   display: block;
@@ -240,7 +241,7 @@
   inset-inline: 0;
   top: 20%;
   opacity: var(--word-opacity, 0);
-  color: #368095;
+  color: #175f78;
   transform: translate(calc((.52 - var(--word-x, 0)) * 48vw), calc((var(--word-x, 0) - .5) * -38svh))
     scale(calc(.82 + var(--word-x, 0) * .22));
 }
@@ -267,10 +268,19 @@
   transform: translateY(calc((1 - var(--word-c-travel, 0)) * 39%));
 }
 @media (orientation: landscape) {
-  .story[data-travel="true"] .sky h2 span:nth-child(1) { margin-left: -39vw; }
+  .story[data-travel="true"] .sky h2 span:nth-child(1) {
+    top: 29%;
+    margin-left: -48vw;
+    font-size: min(14vw, 20svh, 176px);
+    transform: translate(calc((.50 - var(--word-x, 0)) * 12vw), calc((.50 - var(--word-x, 0)) * 25svh))
+      scale(calc(.82 + var(--word-x, 0) * .22));
+  }
   .story[data-travel="true"] .sky h2 span:nth-child(2) {
-    top: 22%;
-    font-size: min(15vw, 20svh, 174px);
+    top: 33%;
+    margin-left: -54vw;
+    font-size: min(11vw, 16.5svh, 156px);
+    transform: translate(calc((.5 - var(--word-x, 0)) * 13vw), calc((.5 - var(--word-x, 0)) * 33svh))
+      scale(calc(.82 + var(--word-x, 0) * .22));
   }
   .story[data-travel="true"] .skyPlacement > span { font-size: min(14vw, 16svh, 174px); }
 }
@@ -409,18 +419,13 @@
   }
   .story[data-travel="true"] .solo img { height: 49%; width: 98%; }
   .sky h2, .skyPlacement > span { font-size: min(27vw, 13.3svh); }
-  .story[data-travel="true"] .sky h2 span {
-    top: 17%;
-    transform: translate(calc((.5 - var(--word-x, 0)) * 34vw), calc((var(--word-x, 0) - .5) * -18svh))
-      scale(calc(.8 + var(--word-x, 0) * .2));
+  .story[data-travel="true"] .sky h2 span:nth-child(-n+2) {
+    top: 9%;
+    margin-left: 0;
+    font-size: min(25vw, 12svh);
+    transform: translate(calc((.5 - var(--word-x, 0)) * 19vw), calc((.5 - var(--word-x, 0)) * 5svh))
+      scale(calc(.82 + var(--word-x, 0) * .22));
   }
-  .story[data-travel="true"] .sky h2 span:nth-child(1) {
-    top: 10%;
-    margin-left: -9vw;
-    transform: translate(calc((.5 - var(--word-x, 0)) * 34vw), calc((var(--word-x, 0) - .5) * -10svh))
-      scale(calc(.8 + var(--word-x, 0) * .2));
-  }
-  .story[data-travel="true"] .sky h2 span:nth-child(2) { top: 26%; }
   .story[data-travel="true"] .skyPlacement > span { top: 12%; }
   .skyActions { inset: auto auto 4.5% 50%; translate: -50% 0; flex-direction: row; gap: 16px; }
   .cameos span:first-child {
@@ -441,8 +446,7 @@
   .actions :global(.btn) { min-height: 45px; }
 }
 @media (orientation: portrait) and (min-aspect-ratio: 11/20) {
-  .story[data-travel="true"] .sky h2 span:nth-child(1) { top: 5.5%; }
-  .story[data-travel="true"] .sky h2 span:nth-child(2) { top: 19%; }
+  .story[data-travel="true"] .sky h2 span:nth-child(-n+2) { top: 6.5%; }
 }
 @media (orientation: landscape) and (max-height: 500px) {
   .story { --frame: max(226px, calc(100svh - var(--nav))); }
